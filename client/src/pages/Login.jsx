@@ -84,6 +84,7 @@ function Login() {
     if (!destination) {
       throw new Error('No dashboard is configured for this account.')
     }
+    localStorage.setItem('medirescue_last_activity', String(Date.now()))
     localStorage.setItem('medirescue_token', data.token)
     localStorage.setItem('medirescue_user', JSON.stringify(data.user))
     navigate(destination, { replace: true })
@@ -359,6 +360,12 @@ function Login() {
           {location.state?.registrationSuccess && !otpStep && !isRecovering && (
             <div role="status" style={{ background: 'var(--success-soft)', color: 'var(--success-text)', border: '1px solid var(--success-border)', padding: 13, borderRadius: 9, marginBottom: 18, fontSize: 13 }}>
               Account created successfully. Please log in.
+            </div>
+          )}
+
+          {location.state?.sessionExpired && !otpStep && !isRecovering && (
+            <div role="status" style={{ background: 'var(--success-soft)', color: 'var(--success-text)', border: '1px solid var(--success-border)', padding: 13, borderRadius: 9, marginBottom: 18, fontSize: 13 }}>
+              You were logged out after 30 minutes of inactivity. Please log in again.
             </div>
           )}
 
