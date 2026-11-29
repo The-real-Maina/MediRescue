@@ -31,6 +31,7 @@ app.use('/api/health-profile', require('./routes/healthProfileRoutes'));
 app.use('/api/ambulances', require('./routes/ambulanceRoutes'));
 app.use('/api/assignments', require('./routes/assignmentRoutes'));
 app.use('/api/mpesa', require('./routes/mpesaRoutes'));
+app.use('/api/settlement', require('./routes/settlementRoutes'));
 app.use('/api/team-member', require('./routes/teamMemberRoutes'));
 app.use('/api/ai', require('./routes/aiRoutes')); // file on disk must be named aiRoutes.js
 
@@ -50,4 +51,9 @@ const PORT = process.env.PORT || 5000;
 
 app.listen(PORT, () => {
   console.log(`MediRescue server running on port ${PORT}`);
+
+  const settlementController = require('./controllers/settlementController');
+  settlementController.runCatchUpCheck().catch((error) => {
+    console.error('Settlement startup catch-up failed:', error);
+  });
 });

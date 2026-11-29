@@ -21,6 +21,8 @@ import AmbulanceManagement from './pages/AmbulanceManagement'
 import StaffManagement from './pages/StaffManagement'
 import PatientManagement from './pages/PatientManagement'
 import PaymentManagement from './pages/PaymentManagement'
+import SettlementManagement from './pages/SettlementManagement'
+import HospitalSettlements from './pages/HospitalSettlements'
 import ProtectedRoute from './components/ProtectedRoute'
 import ThemeToggle from './components/ThemeToggle'
 import DashboardLayout from './layouts/DashboardLayout'
@@ -86,6 +88,7 @@ export default function App() {
 
         <Route element={<ProtectedRoute allowedRole="hospital_admin"><DashboardLayout /></ProtectedRoute>}>
           <Route path="/hospital-admin-dashboard" element={<HospitalAdminDashboard />} />
+          <Route path="/hospital-admin/settlements" element={<HospitalSettlements />} />
           <Route path="/hospital-admin/team" element={<HospitalAdminTeam />} />
           {/* ADDED THE DISPUTES ROUTE HERE */}
           <Route path="/hospital-admin/disputes" element={<AdminDisputes />} />
@@ -105,6 +108,7 @@ export default function App() {
           <Route path="/admin/staff" element={<StaffManagement />} />
           <Route path="/admin/patients" element={<PatientManagement />} />
           <Route path="/admin/payments" element={<PaymentManagement />} />
+          <Route path="/admin/settlements" element={<SettlementManagement />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

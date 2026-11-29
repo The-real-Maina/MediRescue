@@ -4,7 +4,7 @@ import {
   FaBars, FaTachometerAlt, FaAmbulance, FaUsers, FaUserMd, 
   FaChevronDown, FaChevronRight, FaChartBar, FaFirstAid, 
   FaCreditCard, FaSignOutAlt, FaMapMarkedAlt, FaHistory, 
-  FaNotesMedical, FaKey, FaExclamationCircle 
+  FaNotesMedical, FaKey, FaExclamationCircle, FaMoneyBillWave
 } from 'react-icons/fa'
 
 const changePasswordItem = { title: 'Change Password', icon: FaKey, path: '/change-password' }
@@ -23,12 +23,14 @@ const menus = {
     ] },
     { title: 'Analytics & Records', icon: FaChartBar, children: [
       { title: 'Patient Statistics', path: '/admin/patients' },
-      { title: 'Payments', path: '/admin/payments' }
+      { title: 'Payments', path: '/admin/payments' },
+      { title: 'Settlements', path: '/admin/settlements' }
     ] }
   ],
   hospital_admin: [
     { title: 'Team & Shifts', icon: FaUsers, path: '/hospital-admin-dashboard' },
     { title: 'Team Accounts', icon: FaUserMd, path: '/hospital-admin/team' },
+    { title: 'Settlements', icon: FaMoneyBillWave, path: '/hospital-admin/settlements' },
     { title: 'Patient Disputes', icon: FaExclamationCircle, path: '/hospital-admin/disputes' },
     changePasswordItem
   ],

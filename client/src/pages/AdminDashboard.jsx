@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import PriceApprovals from '../components/PriceApprovals'
 import SystemAnalytics from '../components/SystemAnalytics'
 import AuditLogs from '../components/AuditLogs'
-import Settlements from '../components/Settlements'
 import UserRoles from '../components/UserRoles'
 import DisputesManager from '../components/DisputesManager' // ADDED
 
@@ -177,9 +176,9 @@ export default function AdminDashboard() {
           >
             Audit Log
           </button>
-          <button 
-            className={`mr-admin-tab ${activeTab === 'settlements' ? 'active' : ''}`}
-            onClick={() => setActiveTab('settlements')}
+          <button
+            className="mr-admin-tab"
+            onClick={() => navigate('/admin/settlements')}
           >
             Settlements
           </button>
@@ -226,7 +225,6 @@ export default function AdminDashboard() {
         {activeTab === 'pricing' && <PriceApprovals />}
         {activeTab === 'analytics' && <SystemAnalytics />}
         {activeTab === 'logs' && <AuditLogs />}
-        {activeTab === 'settlements' && <Settlements />}
         {activeTab === 'roles' && <UserRoles />}
         {activeTab === 'disputes' && <DisputesManager />}
 
