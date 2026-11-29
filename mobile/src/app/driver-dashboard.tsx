@@ -263,7 +263,7 @@ export default function DriverDashboard() {
       );
     }
 
-    if (status === 'accepted') {
+    if (status === 'dispatched' || status === 'accepted') {
       return (
         <View style={styles.offerActions}>
           <TouchableOpacity
@@ -281,7 +281,7 @@ export default function DriverDashboard() {
       );
     }
 
-    if (status === 'picked_up' || status === 'en_route') {
+    if (status === 'picked_up') {
       return (
         <View style={styles.offerActions}>
           <TouchableOpacity
@@ -458,6 +458,23 @@ export default function DriverDashboard() {
                 </View>
 
                 {renderActionButtons(offer)}
+                {(status === 'dispatched' || status === 'picked_up') && (
+                  <TouchableOpacity
+                    style={styles.navigationButton}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/driver-navigation',
+                        params: { caseId: String(offer.id) },
+                      })
+                    }
+                  >
+                    <Text style={styles.navigationButtonText}>
+                      {status === 'picked_up'
+                        ? 'Navigate to Hospital'
+                        : 'Navigate to Patient'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
             );
           })
@@ -788,6 +805,15 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 0.5,
   },
+  navigationButton: {
+    marginTop: 10,
+    padding: 13,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+  },
+  navigationButtonText: { color: COLORS.white, fontWeight: '700', fontSize: 13 },
   backgroundError: {
     color: '#FF9CA4',
     fontSize: 11,

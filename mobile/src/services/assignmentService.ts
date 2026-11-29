@@ -12,6 +12,9 @@ export interface CaseOffer {
   accept_deadline: string;
   patient_name?: string;
   patient_phone?: string;
+  hospital_name?: string;
+  hospital_lat?: number | string | null;
+  hospital_lng?: number | string | null;
 }
 
 async function apiRequest<T>(
@@ -102,6 +105,17 @@ export const assignmentService = {
   ): Promise<unknown> {
     return apiRequest('/cases/driver/ambulance/status', token, 'PATCH', {
       status,
+    });
+  },
+
+  updateDriverLocation(
+    token: string,
+    latitude: number,
+    longitude: number,
+  ): Promise<unknown> {
+    return apiRequest('/ambulances/driver/location', token, 'PATCH', {
+      latitude,
+      longitude,
     });
   },
 };

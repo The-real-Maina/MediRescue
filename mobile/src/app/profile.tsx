@@ -62,10 +62,6 @@ export default function ProfileScreen() {
     ]);
   };
 
-  const handleFeature = (feature: string) => {
-    Alert.alert(feature, 'This feature is coming soon in the next update.');
-  };
-
   const initials =
     (user?.name || 'User')
       .split(' ')
@@ -80,7 +76,11 @@ export default function ProfileScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Profile</Text>
-          <TouchableOpacity onPress={() => handleFeature('Settings')}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Open settings"
+            onPress={() => router.push('./settings')}
+          >
             <Ionicons name="settings-outline" size={24} color={COLORS.white} />
           </TouchableOpacity>
         </View>
@@ -90,8 +90,9 @@ export default function ProfileScreen() {
             <Text style={styles.avatarText}>{initials}</Text>
           </View>
           <Text style={styles.nameText}>{user?.name || 'MediRescue User'}</Text>
-          {/* Fixed TS error by casting to any */}
-          <Text style={styles.emailText}>{(user as any)?.email || 'user@medirescue.com'}</Text>
+          <Text style={styles.emailText}>
+            {user?.email || user?.phone || 'Account details unavailable'}
+          </Text>
 
           <View style={styles.verifiedBadge}>
             <Ionicons name="checkmark-circle" size={14} color={COLORS.green} />

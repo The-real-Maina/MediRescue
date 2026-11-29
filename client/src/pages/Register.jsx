@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import ThemeToggle from '../components/ThemeToggle'
+import { API_URL as API_BASE_URL } from '../config'
 
-const API_URL = 'http://192.168.137.1:5000/api/auth'
+const API_URL = `${API_BASE_URL}/auth`
 
 const initialForm = {
   name: '',

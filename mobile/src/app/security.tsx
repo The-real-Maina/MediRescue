@@ -11,6 +11,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import { useAuth } from '@/services/AuthContext';
 import { API_BASE_URL } from '@/constants/api';
+import { authStorage } from '@/services/authStorage';
 
 const COLORS = {
   background: '#081321',
@@ -36,8 +37,7 @@ async function readJson(res: Response): Promise<any> {
 
 export default function SecurityScreen() {
   const router = useRouter();
-  const auth: any = useAuth();
-  const token: string | undefined = auth?.token;
+  const { token, user, refreshSession } = useAuth();
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -68,9 +68,8 @@ export default function SecurityScreen() {
         setBiometricSupported(hasHardware && isEnrolled);
         setBiometrics(saved === 'true');
 
-        const user = auth?.user;
         if (user) {
-          setTwoFactor(Boolean(user.twoFactorEnabled ?? user.two_factor_enabled));
+          setTwoFactor(Boolean(user.two_factor_enabled));
         }
       } catch (error) {
         console.error('Biometric check error:', error);
@@ -84,7 +83,7 @@ export default function SecurityScreen() {
       active = false;
       clearTimeout(timer);
     };
-  }, [auth?.user]);
+  }, [user]);
 
   const handleUpdatePassword = async () => {
     if (loading) return;
@@ -97,8 +96,8 @@ export default function SecurityScreen() {
       Alert.alert('Error', 'New passwords do not match.');
       return;
     }
-    if (newPassword.length < 6) {
-      Alert.alert('Error', 'New password must be at least 6 characters long.');
+    if (newPassword.length < 8 || newPassword.length > 72) {
+      Alert.alert('Error', 'New password must be 8 to 72 characters long.');
       return;
     }
 
@@ -113,7 +112,10 @@ export default function SecurityScreen() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ currentPassword, newPassword }),
+        body: JSON.stringify({
+          current_password: currentPassword,
+          new_password: newPassword,
+        }),
       });
 
       const data = await readJson(res);
@@ -122,6 +124,12 @@ export default function SecurityScreen() {
         throw new Error(data.error || data.message || `Failed to update password (${res.status}).`);
       }
 
+      if (!data.token || !user) {
+        throw new Error('Password changed, but the server did not return a refreshed session.');
+      }
+
+      await authStorage.saveSession(data.token, user);
+      await refreshSession();
       Alert.alert('Success', 'Password updated successfully.');
       router.back();
     } catch (err: any) {
@@ -232,7 +240,7 @@ export default function SecurityScreen() {
             style={styles.input}
             value={newPassword}
             onChangeText={setNewPassword}
-            placeholder="At least 6 characters"
+            placeholder="At least 8 characters"
             placeholderTextColor={COLORS.muted}
             secureTextEntry={!showNew}
             autoCapitalize="none"
@@ -286,19 +294,30 @@ export default function SecurityScreen() {
           />
         </View>
 
-        <View style={styles.settingRow}>
-          <View style={styles.settingTextContainer}>
-            <Text style={styles.settingTitle}>Two-Factor Authentication</Text>
-            <Text style={styles.settingSubtitle}>Receive a code via SMS when logging in</Text>
+        {user?.role === 'patient' ? (
+          <View style={styles.settingRow}>
+            <View style={styles.settingTextContainer}>
+              <Text style={styles.settingTitle}>Two-Factor Authentication</Text>
+              <Text style={styles.settingSubtitle}>Receive a code via SMS when logging in</Text>
+            </View>
+            <Switch
+              value={twoFactor}
+              onValueChange={toggle2FA}
+              disabled={twoFactorBusy}
+              trackColor={{ false: COLORS.surfaceLight, true: COLORS.green }}
+              thumbColor={COLORS.white}
+            />
           </View>
-          <Switch
-            value={twoFactor}
-            onValueChange={toggle2FA}
-            disabled={twoFactorBusy}
-            trackColor={{ false: COLORS.surfaceLight, true: COLORS.green }}
-            thumbColor={COLORS.white}
-          />
-        </View>
+        ) : (
+          <View style={styles.settingRow}>
+            <View style={styles.settingTextContainer}>
+              <Text style={styles.settingTitle}>Sign-in verification</Text>
+              <Text style={styles.settingSubtitle}>
+                A verification code is required every time staff and drivers sign in.
+              </Text>
+            </View>
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

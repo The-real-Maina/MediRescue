@@ -7,6 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/services/AuthContext';
+import { authStorage } from '@/services/authStorage';
+import { API_BASE_URL } from '@/constants/api';
 
 const COLORS = {
   background: '#081321',
@@ -20,12 +22,12 @@ const COLORS = {
 
 export default function EditProfile() {
   const router = useRouter();
-  const auth: any = useAuth();
-  const user = auth.user;
+  const { user, token, refreshSession } = useAuth();
 
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
   const [loading, setLoading] = useState(false);
+  const isPatient = user?.role === 'patient';
 
   const handleSave = async () => {
     if (!name.trim()) {
@@ -34,29 +36,32 @@ export default function EditProfile() {
     }
     setLoading(true);
     try {
-      const token = auth.token;
       if (!token) throw new Error('Not authenticated');
 
-      const res = await fetch(`${process.env.EXPO_PUBLIC_API_URL}/auth/profile`, {
+      const res = await fetch(`${API_BASE_URL}/auth/profile`, {
         method: 'PUT',
         headers: {
+          Accept: 'application/json',
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ name: name.trim(), phone: phone.trim() }),
+        body: JSON.stringify({
+          name: name.trim(),
+          ...(isPatient ? { phone: phone.trim() } : {}),
+        }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       
       if (!res.ok) throw new Error(data.error || 'Failed to update profile.');
 
-      if (typeof auth.refreshSession === 'function') {
-        await auth.refreshSession();
+      if (data.user) {
+        await authStorage.saveSession(token, data.user);
       }
+      await refreshSession();
 
       Alert.alert('Success', 'Profile updated successfully.');
       router.back();
     } catch (err: any) {
-      console.log("🔥 EDIT PROFILE ERROR:", err.message); 
       Alert.alert('Update Failed', err?.message ?? 'Unknown error');
     } finally {
       setLoading(false);
@@ -83,15 +88,19 @@ export default function EditProfile() {
           placeholderTextColor={COLORS.muted}
         />
 
-        <Text style={styles.label}>PHONE NUMBER</Text>
-        <TextInput
-          style={styles.input}
-          value={phone}
-          onChangeText={setPhone}
-          placeholder="Enter your phone number"
-          placeholderTextColor={COLORS.muted}
-          keyboardType="phone-pad"
-        />
+        {isPatient && (
+          <>
+            <Text style={styles.label}>PHONE NUMBER</Text>
+            <TextInput
+              style={styles.input}
+              value={phone}
+              onChangeText={setPhone}
+              placeholder="Enter your phone number"
+              placeholderTextColor={COLORS.muted}
+              keyboardType="phone-pad"
+            />
+          </>
+        )}
 
         <Text style={styles.label}>EMAIL ADDRESS</Text>
         <TextInput
@@ -99,7 +108,11 @@ export default function EditProfile() {
           value={user?.email || 'No email linked to this account'}
           editable={false}
         />
-        <Text style={styles.helperText}>Email cannot be changed here.</Text>
+        <Text style={styles.helperText}>
+          {isPatient
+            ? 'Email cannot be changed here.'
+            : 'Contact your hospital administrator to change your email address.'}
+        </Text>
 
         <TouchableOpacity style={styles.saveButton} onPress={handleSave} disabled={loading}>
           {loading

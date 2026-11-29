@@ -21,11 +21,14 @@ router.get('/case/:caseId', authenticate, async (req, res) => {
     const [rows] = await db.query(
       `SELECT c.id, c.patient_id, c.status,
               c.pickup_lat, c.pickup_lng,
+              h.name AS hospital_name, h.latitude AS hospital_lat,
+              h.longitude AS hospital_lng,
               a.plate_number, a.current_lat, a.current_lng,
               a.location_updated_at,
               TIMESTAMPDIFF(SECOND, a.location_updated_at, NOW())
                 AS age_seconds
        FROM \`case\` c
+       LEFT JOIN hospital h ON h.id = c.hospital_id
        LEFT JOIN ambulance a ON a.id = c.ambulance_id
        WHERE c.id = ?`,
       [caseId]
@@ -45,16 +48,28 @@ router.get('/case/:caseId', authenticate, async (req, res) => {
       return res.status(403).json({ error: 'Access denied' });
     }
 
-    // Tracking is only live while the ambulance is on its way
-    if (row.status !== 'dispatched') {
+    // Keep patient tracking active while the ambulance is travelling to either destination.
+    if (!['dispatched', 'picked_up'].includes(row.status)) {
       return res.json({ tracking: false, status: row.status });
     }
 
+    const headingToHospital = row.status === 'picked_up';
+    const destinationLat = headingToHospital
+      ? row.hospital_lat
+      : row.pickup_lat;
+    const destinationLng = headingToHospital
+      ? row.hospital_lng
+      : row.pickup_lng;
     const hasPickup = row.pickup_lat != null && row.pickup_lng != null;
+    const hasDestination =
+      destinationLat != null && destinationLng != null;
     const hasAmbulance = row.current_lat != null && row.current_lng != null;
 
     const pickup = hasPickup
       ? { lat: Number(row.pickup_lat), lng: Number(row.pickup_lng) }
+      : null;
+    const destination = hasDestination
+      ? { lat: Number(destinationLat), lng: Number(destinationLng) }
       : null;
 
     const ambulance = hasAmbulance
@@ -69,17 +84,23 @@ router.get('/case/:caseId', authenticate, async (req, res) => {
       : null;
 
     // Missing position: keep the screen alive with a clear reason
-    if (!ambulance || !pickup) {
+    if (!ambulance || !destination) {
       return res.json({
         tracking: true,
         status: row.status,
         plate_number: row.plate_number,
         ambulance,
         pickup,
+        destination,
+        destination_label: headingToHospital
+          ? row.hospital_name || 'Hospital'
+          : 'Patient pickup',
         eta: null,
         reason: !ambulance
           ? 'waiting_for_driver_gps'
-          : 'pickup_location_missing'
+          : headingToHospital
+            ? 'hospital_location_missing'
+            : 'pickup_location_missing'
       });
     }
 
@@ -87,8 +108,8 @@ router.get('/case/:caseId', authenticate, async (req, res) => {
       caseId,
       ambulance.lat,
       ambulance.lng,
-      pickup.lat,
-      pickup.lng
+      destination.lat,
+      destination.lng
     );
 
     const minutes = Math.max(1, Math.ceil(result.etaMinutes));
@@ -99,6 +120,10 @@ router.get('/case/:caseId', authenticate, async (req, res) => {
       plate_number: row.plate_number,
       ambulance,
       pickup,
+      destination,
+      destination_label: headingToHospital
+        ? row.hospital_name || 'Hospital'
+        : 'Patient pickup',
       eta: {
         minutes,
         arrival_time: new Date(Date.now() + minutes * 60000).toISOString(),

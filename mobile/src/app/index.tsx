@@ -164,6 +164,17 @@ export default function HomeScreen() {
             </Text>
             <Text style={styles.arrow}>→</Text>
           </Pressable>
+
+          {selectedRole === 'patient' && (
+            <Pressable
+              onPress={() => router.push('/register')}
+              style={styles.registerLink}
+            >
+              <Text style={styles.registerText}>
+                New patient? <Text style={styles.registerHighlight}>Create an account</Text>
+              </Text>
+            </Pressable>
+          )}
         </View>
 
         <View style={styles.footer}>
@@ -422,6 +433,20 @@ const styles = StyleSheet.create({
   continueButtonText: {
     color: '#FFFFFF',
     fontSize: 14,
+    fontWeight: '800',
+  },
+  registerLink: {
+    alignSelf: 'center',
+    padding: 14,
+    marginTop: 4,
+  },
+  registerText: {
+    color: '#AAB9CB',
+    fontSize: 12,
+    textAlign: 'center',
+  },
+  registerHighlight: {
+    color: '#F05B66',
     fontWeight: '800',
   },
   arrow: {

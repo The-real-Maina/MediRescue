@@ -326,10 +326,12 @@ exports.resetPatientPassword = async (req, res) => {
     });
   }
 
-  const connection = await pool.getConnection();
-
+  let connection;
+  let transactionStarted = false;
   try {
+    connection = await pool.getConnection();
     await connection.beginTransaction();
+    transactionStarted = true;
 
     const [otpRows] = await connection.query(
       `SELECT id, code_hash, expires_at, attempts, used
@@ -344,6 +346,7 @@ exports.resetPatientPassword = async (req, res) => {
 
     if (otpRows.length === 0) {
       await connection.rollback();
+      transactionStarted = false;
 
       return res.status(400).json({
         error: 'The reset code is invalid or expired. Request a new code.'
@@ -364,6 +367,7 @@ exports.resetPatientPassword = async (req, res) => {
       );
 
       await connection.commit();
+      transactionStarted = false;
 
       return res.status(400).json({
         error: 'The reset code is invalid or expired. Request a new code.'
@@ -379,6 +383,7 @@ exports.resetPatientPassword = async (req, res) => {
       );
 
       await connection.commit();
+      transactionStarted = false;
 
       return res.status(400).json({
         error: 'Too many incorrect attempts. Request a new code.'
@@ -399,6 +404,7 @@ exports.resetPatientPassword = async (req, res) => {
       );
 
       await connection.commit();
+      transactionStarted = false;
 
       return res.status(400).json({
         error: lockCode
@@ -428,6 +434,7 @@ exports.resetPatientPassword = async (req, res) => {
       );
 
       await connection.commit();
+      transactionStarted = false;
 
       return res.status(400).json({
         error: 'Unable to reset this account. Request a new code.'
@@ -451,12 +458,19 @@ exports.resetPatientPassword = async (req, res) => {
     );
 
     await connection.commit();
+    transactionStarted = false;
 
     return res.status(200).json({
       message: 'Password reset successfully. You can now log in with your new password.'
     });
   } catch (err) {
-    await connection.rollback();
+    if (connection && transactionStarted) {
+      try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        console.error('Reset patient password rollback error:', rollbackError);
+      }
+    }
 
     console.error('Reset patient password error:', err);
 
@@ -464,6 +478,8 @@ exports.resetPatientPassword = async (req, res) => {
       error: 'Failed to reset password'
     });
   } finally {
-    connection.release();
+    if (connection) {
+      connection.release();
+    }
   }
 };

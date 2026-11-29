@@ -9,6 +9,9 @@ export interface AuthUser {
   name: string;
   role: string;
   hospital_id: number | null;
+  email?: string | null;
+  phone?: string | null;
+  two_factor_enabled?: boolean | number;
   must_change_password?: boolean | number;
 }
 

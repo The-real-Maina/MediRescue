@@ -53,12 +53,14 @@ export default function LoginScreen() {
     role?: string;
     phone?: string;
     registered?: string;
+    passwordReset?: string;
   }>();
 
   const role: UserRole = params.role === 'driver' ? 'driver' : 'patient';
   const isPatient = role === 'patient';
 
   const registered = params.registered === '1';
+  const passwordReset = params.passwordReset === '1';
   const [identifier, setIdentifier] = useState(
     typeof params.phone === 'string' ? params.phone : '',
   );
@@ -255,6 +257,11 @@ export default function LoginScreen() {
                 Account created and phone verified. Sign in to continue.
               </Text>
             )}
+            {passwordReset && (
+              <Text style={styles.registrationNotice}>
+                Password reset successfully. Sign in with your new password.
+              </Text>
+            )}
           </View>
 
           <View style={styles.form}>
@@ -310,12 +317,8 @@ export default function LoginScreen() {
             {isPatient && (
               <View style={styles.patientLinks}>
                 <Pressable
-                  onPress={() =>
-                    Alert.alert(
-                      'Password recovery',
-                      'Patient password recovery will be connected in a later step.',
-                    )
-                  }
+                  onPress={() => router.push('./forgot-password')}
+                  disabled={loading}
                 >
                   <Text style={styles.forgotPassword}>Forgot password?</Text>
                 </Pressable>

@@ -51,6 +51,8 @@ interface TrackingResponse {
     age_seconds: number | null;
   } | null;
   pickup?: LatLng | null;
+  destination?: LatLng | null;
+  destination_label?: string;
   eta?: {
     minutes: number;
     arrival_time: string;
@@ -92,7 +94,7 @@ const MAP_HTML = `<!DOCTYPE html>
   }).addTo(map);
 
   var ambulanceMarker = null;
-  var pickupMarker = null;
+  var destinationMarker = null;
   var routeLine = null;
   var fitted = false;
 
@@ -114,7 +116,7 @@ const MAP_HTML = `<!DOCTYPE html>
   function fit() {
     var points = [];
     if (ambulanceMarker) points.push(ambulanceMarker.getLatLng());
-    if (pickupMarker) points.push(pickupMarker.getLatLng());
+    if (destinationMarker) points.push(destinationMarker.getLatLng());
 
     if (points.length === 1) {
       map.setView(points[0], 15);
@@ -124,13 +126,17 @@ const MAP_HTML = `<!DOCTYPE html>
   }
 
   window.updateMap = function (d) {
-    if (d.pickup) {
-      var p = [d.pickup.lat, d.pickup.lng];
-      if (!pickupMarker) {
-        pickupMarker = L.marker(p, { icon: makeIcon('📍') }).addTo(map);
-        pickupMarker.bindPopup(popupText('Your pickup location'));
+    var destination = d.destination || d.pickup;
+    if (destination) {
+      var p = [destination.lat, destination.lng];
+      if (!destinationMarker) {
+        destinationMarker = L.marker(p, { icon: makeIcon('📍') }).addTo(map);
+        destinationMarker.bindPopup(popupText(d.destinationLabel || 'Destination'));
       } else {
-        pickupMarker.setLatLng(p);
+        destinationMarker.setLatLng(p);
+        destinationMarker.setPopupContent(
+          popupText(d.destinationLabel || 'Destination')
+        );
       }
     }
 
@@ -151,9 +157,9 @@ const MAP_HTML = `<!DOCTYPE html>
 
     if (d.route && d.route.length > 1) {
       routeLine = L.polyline(d.route, { color: '#E63946', weight: 4 }).addTo(map);
-    } else if (d.ambulance && d.pickup) {
+    } else if (d.ambulance && destination) {
       routeLine = L.polyline(
-        [[d.ambulance.lat, d.ambulance.lng], [d.pickup.lat, d.pickup.lng]],
+        [[d.ambulance.lat, d.ambulance.lng], [destination.lat, destination.lng]],
         { color: '#E63946', weight: 3, dashArray: '6 8' }
       ).addTo(map);
     }
@@ -291,8 +297,10 @@ export default function LiveTrackingScreen() {
           const list: any[] = Array.isArray(cases) ? cases : [];
 
           const dispatched = list.find((item) => item.status === 'dispatched');
+          const pickedUp = list.find((item) => item.status === 'picked_up');
           const active =
             dispatched ??
+            pickedUp ??
             list.find((item) => !['paid', 'closed'].includes(item.status)) ??
             null;
 
@@ -302,7 +310,7 @@ export default function LiveTrackingScreen() {
           } else {
             setActiveCase({ id: Number(active.id), status: active.status });
 
-            if (active.status === 'dispatched') {
+            if (['dispatched', 'picked_up'].includes(active.status)) {
               const data = (await authenticatedFetch(
                 `${API_BASE_URL}/tracking/case/${active.id}`,
               )) as TrackingResponse;
@@ -360,7 +368,8 @@ export default function LiveTrackingScreen() {
     const refs: LatLng[] = [];
 
     if (tracking.ambulance) refs.push(tracking.ambulance);
-    if (tracking.pickup) refs.push(tracking.pickup);
+    const destination = tracking.destination ?? tracking.pickup;
+    if (destination) refs.push(destination);
 
     const payload = {
       ambulance: tracking.ambulance
@@ -372,7 +381,8 @@ export default function LiveTrackingScreen() {
               : 'Ambulance',
           }
         : null,
-      pickup: tracking.pickup ?? null,
+      destination,
+      destinationLabel: tracking.destination_label ?? 'Destination',
       route: normalizeRoute(tracking.route, refs),
     };
 
@@ -403,7 +413,9 @@ export default function LiveTrackingScreen() {
         {data.eta ? (
           <View style={styles.etaRow}>
             <View>
-              <Text style={styles.etaLabel}>ESTIMATED ARRIVAL</Text>
+              <Text style={styles.etaLabel}>
+                ETA TO {data.destination_label?.toUpperCase() ?? 'DESTINATION'}
+              </Text>
               <Text style={styles.etaValue}>{data.eta.minutes} min</Text>
             </View>
 
@@ -424,6 +436,8 @@ export default function LiveTrackingScreen() {
                 ? 'Waiting for the driver’s GPS location. The map updates as soon as it arrives.'
                 : data.reason === 'pickup_location_missing'
                   ? 'Your pickup location is missing for this request, so the arrival time cannot be calculated.'
+                    : data.reason === 'hospital_location_missing'
+                      ? 'The hospital location is missing, so the arrival time cannot be calculated.'
                   : 'Calculating the arrival time…'}
             </Text>
           </View>

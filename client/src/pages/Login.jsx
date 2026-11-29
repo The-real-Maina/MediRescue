@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useNavigate, Link, useLocation } from 'react-router-dom'
 import ThemeToggle from '../components/ThemeToggle'
+import { API_URL as API_BASE_URL } from '../config'
 
-// Changed to localhost so it connects to your running Node.js server on your PC
-const API_URL = 'http://localhost:5000/api/auth'
+const API_URL = `${API_BASE_URL}/auth`
 
 const roles = [
   { value: 'patient', label: 'Patient', icon: '♡', description: 'Medical assistance' },

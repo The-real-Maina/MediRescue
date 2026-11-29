@@ -26,7 +26,10 @@
           "color": "#E63946",
           "defaultChannel": "medirescue"
         }
-      ]
+      ],
+      "expo-image",
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "ios": {
       "bundleIdentifier": "com.sirjarek.medirescue",

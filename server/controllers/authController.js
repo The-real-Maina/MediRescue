@@ -258,6 +258,9 @@ exports.login = async (req, res) => {
         name: user.name,
         role: userRole,
         hospital_id: hospitalId,
+        email: user.email ?? null,
+        phone: user.phone ?? null,
+        two_factor_enabled: user.two_factor_enabled ?? false,
         must_change_password: Number(user.must_change_password) === 1
       }
     });
@@ -400,6 +403,8 @@ exports.verifyStaffLoginOtp = async (req, res) => {
         name: user.name,
         role: user.role,
         hospital_id: hospitalId,
+        email: user.email ?? null,
+        phone: user.phone ?? null,
         must_change_password: Number(user.must_change_password) === 1
       }
     });
@@ -865,31 +870,81 @@ exports.verifyOtp = async (req, res) => {
 // UPDATE PROFILE
 // ==========================================
 exports.updateProfile = async (req, res) => {
-  const { name, phone } = req.body || {};
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const phone =
+    typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
   const userId = req.user.id;
+  const role = req.user.role;
 
   if (!name) {
     return res.status(400).json({ error: 'Name is required.' });
   }
 
   try {
-    if (phone) {
-      const [existing] = await pool.query(
-        'SELECT id FROM patient WHERE phone = ? AND id != ?',
-        [phone, userId]
+    if (role === 'patient') {
+      if (phone) {
+        const [existing] = await pool.query(
+          'SELECT id FROM patient WHERE phone = ? AND id != ?',
+          [phone, userId]
+        );
+
+        if (existing.length > 0) {
+          return res.status(409).json({ error: 'This phone number is already in use.' });
+        }
+      }
+
+      await pool.query(
+        'UPDATE patient SET name = ?, phone = COALESCE(?, phone) WHERE id = ?',
+        [name, phone || null, userId]
       );
 
-      if (existing.length > 0) {
-        return res.status(409).json({ error: 'This phone number is already in use.' });
+      const [existing] = await pool.query(
+        'SELECT id, name, phone FROM patient WHERE id = ?',
+        [userId]
+      );
+
+      if (existing.length === 0) {
+        return res.status(404).json({ error: 'Patient account not found.' });
       }
+
+      return res.status(200).json({
+        message: 'Profile updated successfully',
+        user: { ...existing[0], role, hospital_id: null }
+      });
     }
 
-    await pool.query(
-      'UPDATE patient SET name = ?, phone = COALESCE(?, phone) WHERE id = ?',
-      [name, phone || null, userId]
-    );
+    if (['driver', 'hospital_staff', 'hospital_admin'].includes(role)) {
+      const [result] = await pool.query(
+        'UPDATE staff SET name = ? WHERE id = ? AND role = ? AND is_active = 1',
+        [name, userId, role]
+      );
 
-    return res.status(200).json({ message: 'Profile updated successfully' });
+      if (result.affectedRows === 0) {
+        const [rows] = await pool.query(
+          'SELECT id, name, email, role, hospital_id, must_change_password FROM staff WHERE id = ? AND role = ? AND is_active = 1',
+          [userId, role]
+        );
+        if (rows.length === 0) {
+          return res.status(404).json({ error: 'Account not found or no longer active.' });
+        }
+        return res.status(200).json({
+          message: 'Profile updated successfully',
+          user: rows[0]
+        });
+      }
+
+      const [rows] = await pool.query(
+        'SELECT id, name, email, role, hospital_id, must_change_password FROM staff WHERE id = ? AND role = ? AND is_active = 1',
+        [userId, role]
+      );
+
+      return res.status(200).json({
+        message: 'Profile updated successfully',
+        user: rows[0]
+      });
+    }
+
+    return res.status(403).json({ error: 'Profile updates are not available for this account type.' });
   } catch (err) {
     console.error('Profile update error:', err);
     return res.status(500).json({ error: 'Failed to update profile.' });
@@ -900,8 +955,18 @@ exports.updateProfile = async (req, res) => {
 // TOGGLE 2FA (NEW)
 // ==========================================
 exports.toggle2FA = async (req, res) => {
-  const { enabled } = req.body;
+  const enabled = req.body?.enabled;
   const userId = req.user.id;
+
+  if (req.user.role !== 'patient') {
+    return res.status(403).json({
+      error: 'Two-factor settings are managed by your hospital for staff accounts.'
+    });
+  }
+
+  if (typeof enabled !== 'boolean') {
+    return res.status(400).json({ error: 'A boolean enabled value is required.' });
+  }
 
   try {
     await pool.query(
