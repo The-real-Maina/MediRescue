@@ -232,7 +232,7 @@ export default function LiveTrackingScreen() {
   const router = useRouter();
   const { token } = useAuth();
 
-  const webViewRef = useRef<WebView>(null);
+  const webViewRef = useRef<WebView<unknown>>(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -278,7 +278,6 @@ export default function LiveTrackingScreen() {
   );
 
   useFocusEffect(
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     useCallback(() => {
       let cancelled = false;
       let timer: ReturnType<typeof setTimeout> | null = null;
@@ -505,7 +504,6 @@ export default function LiveTrackingScreen() {
             <WebView
               ref={webViewRef}
               originWhitelist={['*']}
-              // @ts-ignore (Fixes the TS error with React Native WebView)
               source={{
                 html: MAP_HTML,
                 baseUrl: 'https://medirescue.onrender.com',

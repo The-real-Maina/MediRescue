@@ -193,76 +193,100 @@ export default function HealthProfileScreen() {
     [token],
   );
 
-  const loadProfile = useCallback(async () => {
+  const loadProfile = useCallback(
+    () => authenticatedFetch(`${API_BASE_URL}/health-profile`),
+    [authenticatedFetch],
+  );
+
+  const applyProfile = useCallback((data: any) => {
+    setPhone(str(data.phone));
+    setBloodType(str(data.blood_type));
+    setDateOfBirth(toDateOnly(data.date_of_birth));
+    setGender(str(data.gender));
+    setHeightCm(str(data.height_cm));
+    setWeightKg(str(data.weight_kg));
+    setAllergies(str(data.allergies));
+    setChronicConditions(str(data.chronic_conditions));
+    setFamilyHistory(str(data.family_history));
+    setMobilityNeeds(str(data.mobility_needs));
+    setPregnancyStatus(str(data.pregnancy_status));
+    setHomeLandmark(str(data.home_landmark));
+    setInsuranceProvider(str(data.insurance_provider));
+    setInsuranceMemberNo(str(data.insurance_member_no));
+    setNextOfKinName(str(data.next_of_kin_name));
+    setNextOfKinPhone(str(data.next_of_kin_phone));
+    setShareWithResponders(Boolean(data.share_with_responders));
+    setPreferredHospitalId(
+      data.preferred_hospital_id ? Number(data.preferred_hospital_id) : null,
+    );
+    setMedications(
+      Array.isArray(data.medications)
+        ? data.medications.map((m: any) => ({
+            name: str(m?.name),
+            dose: str(m?.dose),
+            frequency: str(m?.frequency),
+          }))
+        : [],
+    );
+    setSurgeries(
+      Array.isArray(data.past_surgeries)
+        ? data.past_surgeries.map((s: any) => ({
+            procedure: str(s?.procedure),
+            year: str(s?.year),
+          }))
+        : [],
+    );
+    setExtraContacts(
+      Array.isArray(data.extra_contacts)
+        ? data.extra_contacts.map((c: any) => ({
+            name: str(c?.name),
+            relationship: str(c?.relationship),
+            phone: str(c?.phone),
+          }))
+        : [],
+    );
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    loadProfile()
+      .then((data: any) => {
+        if (cancelled) return;
+        setLoadError('');
+        applyProfile(data);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        console.error('Load health profile error:', error);
+        setLoadError(
+          error instanceof Error ? error.message : 'Unable to load your health profile.',
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [applyProfile, loadProfile]);
+
+  const retryLoadProfile = async () => {
     setLoading(true);
     setLoadError('');
 
     try {
-      const data = await authenticatedFetch(`${API_BASE_URL}/health-profile`);
-
-      setPhone(str(data.phone));
-      setBloodType(str(data.blood_type));
-      setDateOfBirth(toDateOnly(data.date_of_birth));
-      setGender(str(data.gender));
-      setHeightCm(str(data.height_cm));
-      setWeightKg(str(data.weight_kg));
-      setAllergies(str(data.allergies));
-      setChronicConditions(str(data.chronic_conditions));
-      setFamilyHistory(str(data.family_history));
-      setMobilityNeeds(str(data.mobility_needs));
-      setPregnancyStatus(str(data.pregnancy_status));
-      setHomeLandmark(str(data.home_landmark));
-      setInsuranceProvider(str(data.insurance_provider));
-      setInsuranceMemberNo(str(data.insurance_member_no));
-      setNextOfKinName(str(data.next_of_kin_name));
-      setNextOfKinPhone(str(data.next_of_kin_phone));
-      setShareWithResponders(Boolean(data.share_with_responders));
-      setPreferredHospitalId(
-        data.preferred_hospital_id ? Number(data.preferred_hospital_id) : null,
-      );
-
-      setMedications(
-        Array.isArray(data.medications)
-          ? data.medications.map((m: any) => ({
-              name: str(m?.name),
-              dose: str(m?.dose),
-              frequency: str(m?.frequency),
-            }))
-          : [],
-      );
-
-      setSurgeries(
-        Array.isArray(data.past_surgeries)
-          ? data.past_surgeries.map((s: any) => ({
-              procedure: str(s?.procedure),
-              year: str(s?.year),
-            }))
-          : [],
-      );
-
-      setExtraContacts(
-        Array.isArray(data.extra_contacts)
-          ? data.extra_contacts.map((c: any) => ({
-              name: str(c?.name),
-              relationship: str(c?.relationship),
-              phone: str(c?.phone),
-            }))
-          : [],
-      );
+      applyProfile(await loadProfile());
     } catch (error) {
       console.error('Load health profile error:', error);
-
       setLoadError(
         error instanceof Error ? error.message : 'Unable to load your health profile.',
       );
     } finally {
       setLoading(false);
     }
-  }, [authenticatedFetch]);
-
-  useEffect(() => {
-    loadProfile();
-  }, [loadProfile]);
+  };
 
   const updateMedication = (index: number, key: keyof Medication, value: string) =>
     setMedications((items) =>
@@ -361,7 +385,10 @@ export default function HealthProfileScreen() {
           <Text style={styles.errorTitle}>Unable to load your profile</Text>
           <Text style={styles.errorText}>{loadError}</Text>
 
-          <TouchableOpacity style={styles.retryButton} onPress={loadProfile}>
+          <TouchableOpacity
+            style={styles.retryButton}
+            onPress={retryLoadProfile}
+          >
             <Text style={styles.retryText}>Try again</Text>
           </TouchableOpacity>
         </View>
