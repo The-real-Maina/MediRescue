@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+import { API_URL } from '../config';
 
 export default function Settlements() {
   const [settlements, setSettlements] = useState([]);
@@ -9,7 +8,7 @@ export default function Settlements() {
 
   useEffect(() => {
     const token = localStorage.getItem('medirescue_token');
-    fetch(`${API_BASE}/api/admin/settlements`, {
+    fetch(`${API_URL}/admin/settlements`, {
       headers: { Authorization: `Bearer ${token}` }
     })
       .then(async (res) => {

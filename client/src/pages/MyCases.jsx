@@ -4,6 +4,7 @@ import CaseChat from '../components/CaseChat'
 import PaymentReceipt from '../components/PaymentReceipt'
 import ReportIssue from '../components/ReportIssue'
 import FirstAidChat from '../components/FirstAidChat'
+import { API_URL } from '../config'
 
 // ==========================================
 // MEDIRESCUE — MY EMERGENCY CASES
@@ -11,11 +12,6 @@ import FirstAidChat from '../components/FirstAidChat'
 // ==========================================
 
 const REFRESH_INTERVAL = 10000
-
-// Works whether VITE_API_URL ends in /api or not
-const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5000')
-  .replace(/\/+$/, '')
-  .replace(/\/api$/, '')
 
 // A case is "live" until it is paid or closed
 const ACTIVE_STATUSES = ['requested', 'assigned', 'dispatched', 'picked_up', 'in_treatment']
@@ -254,7 +250,7 @@ function MyCases() {
     }
 
     try {
-      const response = await fetch(`${API_BASE}/api/cases`, {
+      const response = await fetch(`${API_URL}/cases`, {
         headers: { Authorization: `Bearer ${token}` }
       })
 

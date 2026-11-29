@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { API_URL } from '../config'
 
 // ==========================================
 // MEDIRESCUE — M-PESA PAYMENT PORTAL
 // LIGHT MODE — INLINE CSS ONLY
 // ==========================================
 
-// ✅ FIXED: Now uses the proxy path instead of the hardcoded IP
-const API_URL = import.meta.env.VITE_API_URL || '/api'
 const POLL_INTERVAL = 10000
 const MAX_CHECKS = 12
 

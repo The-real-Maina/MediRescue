@@ -2,8 +2,7 @@ import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { FaLock, FaEye, FaEyeSlash, FaCheckCircle, FaRegCircle, FaSignOutAlt } from 'react-icons/fa'
 import Sidebar from '../components/Sidebar'
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://192.168.137.1:5000'
+import { API_URL } from '../config'
 
 const DASHBOARDS = {
   patient: '/patient-dashboard',
@@ -183,7 +182,7 @@ export default function ChangePassword({ embedded = false }) {
     setSaving(true)
 
     try {
-      const res = await fetch(`${API_BASE}/api/auth/change-password`, {
+      const res = await fetch(`${API_URL}/auth/change-password`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
