@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PricingManager from '../components/PricingManager' 
 
 // Uses VITE_API_URL from client/.env (falls back to localhost for development)
@@ -169,6 +169,7 @@ export default function HospitalAdminDashboard() {
   const [date, setDate] = useState(today)
   const [team, setTeam] = useState([])
   const [shifts, setShifts] = useState([])
+  const [shiftDraft, setShiftDraft] = useState(null)
   const [leaveRequests, setLeaveRequests] = useState([])
   const [absences, setAbsences] = useState([])
   const [attendance, setAttendance] = useState([])
@@ -191,12 +192,14 @@ export default function HospitalAdminDashboard() {
   const [saving, setSaving] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const autoScheduleRequest = useRef(0)
 
   const start = useMemo(() => weekStart(date), [date])
   const weekDays = useMemo(
     () => Array.from({ length: 7 }, (_, i) => addDays(start, i)),
     [start]
   )
+  const autoScheduleFrom = weekDays.find((day) => day >= today) || null
 
   const showError = (err) => {
     setNotice('')
@@ -206,6 +209,14 @@ export default function HospitalAdminDashboard() {
   const showSuccess = (text) => {
     setError('')
     setNotice(text)
+  }
+
+  function changeDate(nextDate) {
+    if (saving === 'auto-apply') return
+    setDate(nextDate)
+    setShiftDraft(null)
+    autoScheduleRequest.current += 1
+    setSaving((current) => current === 'auto-preview' ? '' : current)
   }
 
   const loadShifts = useCallback(async () => {
@@ -320,6 +331,62 @@ export default function HospitalAdminDashboard() {
       }
       await loadShifts()
       showSuccess('Shift updated successfully.')
+    } catch (err) {
+      showError(err)
+    } finally {
+      setSaving('')
+    }
+  }
+
+  async function previewAutoSchedule() {
+    if (!autoScheduleFrom) return
+
+    const requestId = autoScheduleRequest.current + 1
+    autoScheduleRequest.current = requestId
+    setSaving('auto-preview')
+    setError('')
+    setNotice('')
+    try {
+      const draft = await api(API, '/shifts/auto-generate', {
+        method: 'POST',
+        body: JSON.stringify({
+          from: autoScheduleFrom,
+          to: weekDays[6]
+        })
+      })
+      if (requestId !== autoScheduleRequest.current) return
+      setShiftDraft(draft)
+      showSuccess('Shift draft generated. Review it before applying.')
+    } catch (err) {
+      if (requestId === autoScheduleRequest.current) showError(err)
+    } finally {
+      if (requestId === autoScheduleRequest.current) setSaving('')
+    }
+  }
+
+  async function applyAutoSchedule() {
+    if (!shiftDraft?.assignments?.length) return
+
+    const confirmed = window.confirm(
+      `Apply this draft for ${shortDate(shiftDraft.from)} through ${shortDate(shiftDraft.to)}? Existing shifts in that date range will be replaced. Past shifts will not be changed.`
+    )
+    if (!confirmed) return
+
+    setSaving('auto-apply')
+    setError('')
+    setNotice('')
+    try {
+      const result = await api(API, '/shifts/auto-generate/apply', {
+        method: 'POST',
+        body: JSON.stringify({
+          from: shiftDraft.from,
+          to: shiftDraft.to,
+          assignments: shiftDraft.assignments
+        })
+      })
+      setShiftDraft(null)
+      await loadShifts()
+      showSuccess(`${result.assignment_count} shifts applied successfully.`)
     } catch (err) {
       showError(err)
     } finally {
@@ -543,11 +610,89 @@ export default function HospitalAdminDashboard() {
             </div>
           )}
 
+          <div style={styles.card}>
+            <h2 style={styles.sectionTitle}>Automatic shift draft</h2>
+            <p style={{ ...styles.sub, lineHeight: 1.6, marginBottom: 14 }}>
+              Generate a fair draft for the current/future days in the displayed week. It respects approved leave, aims for 2 drivers and 2 hospital staff on day shifts and 1 of each on night shifts, and avoids assigning a day shift after a night shift. Nothing changes until you review and apply the draft.
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: shiftDraft ? 16 : 0 }}>
+              <button
+                type="button"
+                style={styles.primary}
+                disabled={!autoScheduleFrom || saving === 'auto-preview' || saving === 'auto-apply'}
+                onClick={previewAutoSchedule}
+              >
+                {saving === 'auto-preview' ? 'Generating draft...' : 'Generate draft'}
+              </button>
+              {!autoScheduleFrom && (
+                <span style={styles.sub}>This displayed week has no dates today or later to schedule.</span>
+              )}
+              {shiftDraft && (
+                <span style={styles.sub}>
+                  Draft: {shortDate(shiftDraft.from)} – {shortDate(shiftDraft.to)} · {shiftDraft.summary.assignment_count} assignments
+                </span>
+              )}
+            </div>
+
+            {shiftDraft && (
+              <>
+                {shiftDraft.warnings.length > 0 && (
+                  <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 9, padding: 12, marginBottom: 14 }}>
+                    <strong style={{ color: '#92400e', fontSize: 13 }}>Coverage gaps to review</strong>
+                    <ul style={{ margin: '8px 0 0', paddingLeft: 20, color: '#92400e', fontSize: 12, lineHeight: 1.6 }}>
+                      {shiftDraft.warnings.map((warning, index) => (
+                        <li key={`${warning.date}-${warning.shift_type}-${warning.role}-${index}`}>
+                          {dayLabel(warning.date)} — {warning.shift_type} {warning.role}: {warning.assigned}/{warning.required} assigned
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {shiftDraft.assignments.length === 0 ? (
+                  <p style={styles.sub}>No shifts could be drafted. Check that active staff are linked to your hospital and available.</p>
+                ) : (
+                  <div style={{ overflowX: 'auto', marginBottom: 14 }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                      <thead>
+                        <tr>
+                          <th style={styles.th}>DATE</th>
+                          <th style={styles.th}>STAFF MEMBER</th>
+                          <th style={styles.th}>ROLE</th>
+                          <th style={styles.th}>SHIFT</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {shiftDraft.assignments.map((assignment, index) => (
+                          <tr key={`${assignment.staff_id}-${assignment.shift_date}-${index}`}>
+                            <td style={styles.td}>{dayLabel(assignment.shift_date)}</td>
+                            <td style={styles.td}>{assignment.staff_name}</td>
+                            <td style={styles.td}>{assignment.role === 'driver' ? 'Driver' : 'Hospital Staff'}</td>
+                            <td style={styles.td}><ShiftBadge type={assignment.shift_type} /></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  style={styles.primary}
+                  disabled={!shiftDraft.assignments.length || saving === 'auto-apply' || saving === 'auto-preview'}
+                  onClick={applyAutoSchedule}
+                >
+                  {saving === 'auto-apply' ? 'Applying shifts...' : 'Review and apply draft'}
+                </button>
+              </>
+            )}
+          </div>
+
           <div style={{ ...styles.card, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-            <button type="button" style={styles.button} onClick={() => setDate(addDays(date, -1))}>← Previous day</button>
-            <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} style={styles.input} />
-            <button type="button" style={styles.button} onClick={() => setDate(addDays(date, 1))}>Next day →</button>
-            <button type="button" style={styles.button} onClick={() => setDate(today)}>Today</button>
+            <button type="button" style={styles.button} onClick={() => changeDate(addDays(date, -1))}>← Previous day</button>
+            <input type="date" value={date} onChange={(e) => e.target.value && changeDate(e.target.value)} style={styles.input} />
+            <button type="button" style={styles.button} onClick={() => changeDate(addDays(date, 1))}>Next day →</button>
+            <button type="button" style={styles.button} onClick={() => changeDate(today)}>Today</button>
             <span style={{ color: '#64748b', fontSize: 13, marginLeft: 'auto' }}>{dayLabel(date)}</span>
           </div>
 
@@ -598,14 +743,14 @@ export default function HospitalAdminDashboard() {
           <div style={styles.card}>
             <h2 style={styles.sectionTitle}>Week overview</h2>
             <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
-              <button type="button" style={styles.button} onClick={() => setDate(addDays(start, -7))}>← Previous week</button>
-              <button type="button" style={styles.button} onClick={() => setDate(addDays(start, 7))}>Next week →</button>
+              <button type="button" style={styles.button} onClick={() => changeDate(addDays(start, -7))}>← Previous week</button>
+              <button type="button" style={styles.button} onClick={() => changeDate(addDays(start, 7))}>Next week →</button>
             </div>
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr>
                   <th style={styles.th}>NAME</th>
-                  {weekDays.map((day) => <th key={day} style={{ ...styles.th, textAlign: 'center', cursor: 'pointer' }} onClick={() => setDate(day)}>{dayLabel(day)}</th>)}
+                  {weekDays.map((day) => <th key={day} style={{ ...styles.th, textAlign: 'center', cursor: 'pointer' }} onClick={() => changeDate(day)}>{dayLabel(day)}</th>)}
                 </tr></thead>
                 <tbody>
                   {team.map((person) => (

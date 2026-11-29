@@ -1,5 +1,9 @@
 const bcrypt = require('bcryptjs');
 const pool = require('../config/db');
+const {
+  generateShiftDraft,
+  SHIFT_REQUIREMENTS
+} = require('../services/shiftScheduler');
 
 // ==========================================
 // HOSPITAL ADMIN: TEAM, ACCOUNTS AND SHIFTS
@@ -65,6 +69,86 @@ function getAdminHospitalId(req) {
 function parseId(value) {
   const id = Number(value);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+function validateAutoScheduleRange(from, to, today) {
+  if (!isValidDate(from) || !isValidDate(to)) {
+    return 'Valid from and to dates in YYYY-MM-DD format are required';
+  }
+  if (from < today) {
+    return 'Auto-generated schedules can only include today or future dates';
+  }
+  if (from > to) {
+    return 'The from date must be on or before the to date';
+  }
+  if (daysBetween(from, to) + 1 > MAX_RANGE_DAYS) {
+    return `The schedule range cannot exceed ${MAX_RANGE_DAYS} days`;
+  }
+  return null;
+}
+
+async function loadShiftDraft(hospitalId, from, to) {
+  const [[staffRows], [leaveRows], [previousNightRows], [historyRows]] =
+    await Promise.all([
+      pool.query(
+        `SELECT id, name, role
+         FROM staff
+         WHERE hospital_id = ?
+           AND role IN (?, ?)
+           AND is_active = 1`,
+        [hospitalId, ...MANAGED_ROLES]
+      ),
+      pool.query(
+        `SELECT staff_id,
+                DATE_FORMAT(start_date, '%Y-%m-%d') AS start_date,
+                DATE_FORMAT(end_date, '%Y-%m-%d') AS end_date
+         FROM leave_request
+         WHERE hospital_id = ?
+           AND status = 'approved'
+           AND start_date <= ?
+           AND end_date >= ?`,
+        [hospitalId, to, from]
+      ),
+      pool.query(
+        `SELECT staff_id
+         FROM staff_shift
+         WHERE hospital_id = ?
+           AND shift_date = DATE_SUB(?, INTERVAL 1 DAY)
+           AND shift_type = 'night'`,
+        [hospitalId, from]
+      ),
+      pool.query(
+        `SELECT staff_id, COUNT(*) AS shift_count
+         FROM staff_shift
+         WHERE hospital_id = ?
+           AND shift_date >= DATE_SUB(?, INTERVAL 30 DAY)
+           AND shift_date < ?
+         GROUP BY staff_id`,
+        [hospitalId, from, from]
+      )
+    ]);
+
+  const historicalShiftCounts = Object.fromEntries(
+    historyRows.map((row) => [Number(row.staff_id), Number(row.shift_count)])
+  );
+  const draft = generateShiftDraft({
+    from,
+    to,
+    staff: staffRows,
+    approvedLeaves: leaveRows,
+    previousNightStaffIds: previousNightRows.map((row) => row.staff_id),
+    historicalShiftCounts
+  });
+
+  return {
+    from,
+    to,
+    ...draft,
+    summary: {
+      assignment_count: draft.assignments.length,
+      coverage_warning_count: draft.warnings.length
+    }
+  };
 }
 
 // ==========================================
@@ -212,6 +296,255 @@ exports.getShifts = async (req, res) => {
   } catch (err) {
     console.error('Get shifts error:', err);
     res.status(500).json({ error: 'Failed to retrieve shifts' });
+  }
+};
+
+// ==========================================
+// PREVIEW AN AUTO-GENERATED SHIFT DRAFT
+// POST /api/hospital-admin/shifts/auto-generate
+// ==========================================
+
+exports.previewAutoSchedule = async (req, res) => {
+  const hospitalId = getAdminHospitalId(req);
+  if (!hospitalId) {
+    return res.status(403).json({
+      error: 'Your account is not linked to a hospital'
+    });
+  }
+
+  const from = req.body?.from;
+  const to = req.body?.to;
+
+  try {
+    const [todayRows] = await pool.query(
+      "SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS today"
+    );
+    const rangeError = validateAutoScheduleRange(
+      from,
+      to,
+      todayRows[0].today
+    );
+    if (rangeError) {
+      return res.status(400).json({ error: rangeError });
+    }
+
+    const draft = await loadShiftDraft(hospitalId, from, to);
+    return res.json(draft);
+  } catch (error) {
+    console.error('Auto-schedule preview error:', error);
+    return res.status(500).json({ error: 'Failed to generate shift draft' });
+  }
+};
+
+// ==========================================
+// APPLY A REVIEWED AUTO-GENERATED SHIFT DRAFT
+// POST /api/hospital-admin/shifts/auto-generate/apply
+// ==========================================
+
+exports.applyAutoSchedule = async (req, res) => {
+  const hospitalId = getAdminHospitalId(req);
+  if (!hospitalId) {
+    return res.status(403).json({
+      error: 'Your account is not linked to a hospital'
+    });
+  }
+
+  const from = req.body?.from;
+  const to = req.body?.to;
+  const assignments = req.body?.assignments;
+
+  if (!Array.isArray(assignments) || assignments.length === 0) {
+    return res.status(400).json({
+      error: 'A non-empty reviewed shift draft is required'
+    });
+  }
+
+  let connection;
+  let transactionStarted = false;
+
+  try {
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+    transactionStarted = true;
+
+    const [todayRows] = await connection.query(
+      "SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS today"
+    );
+    const rangeError = validateAutoScheduleRange(
+      from,
+      to,
+      todayRows[0].today
+    );
+    if (rangeError) {
+      await connection.rollback();
+      transactionStarted = false;
+      return res.status(400).json({ error: rangeError });
+    }
+
+    const maximumAssignments =
+      (daysBetween(from, to) + 1) *
+      SHIFT_REQUIREMENTS.reduce((sum, item) => sum + item.required, 0);
+    if (assignments.length > maximumAssignments) {
+      await connection.rollback();
+      transactionStarted = false;
+      return res.status(400).json({ error: 'The shift draft is too large' });
+    }
+
+    const [staffRows] = await connection.query(
+      `SELECT id, role
+       FROM staff
+       WHERE hospital_id = ?
+         AND role IN (?, ?)
+         AND is_active = 1
+       FOR UPDATE`,
+      [hospitalId, ...MANAGED_ROLES]
+    );
+    const activeStaff = new Map(
+      staffRows.map((person) => [Number(person.id), person.role])
+    );
+    const [leaveRows] = await connection.query(
+      `SELECT staff_id,
+              DATE_FORMAT(start_date, '%Y-%m-%d') AS start_date,
+              DATE_FORMAT(end_date, '%Y-%m-%d') AS end_date
+       FROM leave_request
+       WHERE hospital_id = ?
+         AND status = 'approved'
+         AND start_date <= ?
+         AND end_date >= ?
+       FOR UPDATE`,
+      [hospitalId, to, from]
+    );
+    const [previousNightRows] = await connection.query(
+      `SELECT staff_id
+       FROM staff_shift
+       WHERE hospital_id = ?
+         AND shift_date = DATE_SUB(?, INTERVAL 1 DAY)
+         AND shift_type = 'night'
+       FOR UPDATE`,
+      [hospitalId, from]
+    );
+    const previousNight = new Set(
+      previousNightRows.map((row) => Number(row.staff_id))
+    );
+    const assignmentByStaffDate = new Map();
+
+    for (const assignment of assignments) {
+      const staffId = Number(assignment?.staff_id);
+      const shiftDate = assignment?.shift_date;
+      const shiftType = assignment?.shift_type;
+      const role = assignment?.role;
+
+      if (
+        !Number.isSafeInteger(staffId) ||
+        !isValidDate(shiftDate) ||
+        shiftDate < from ||
+        shiftDate > to ||
+        !SHIFT_TYPES.includes(shiftType)
+      ) {
+        await connection.rollback();
+        transactionStarted = false;
+        return res.status(400).json({
+          error: 'The shift draft contains an invalid assignment'
+        });
+      }
+
+      if (!activeStaff.has(staffId) || activeStaff.get(staffId) !== role) {
+        await connection.rollback();
+        transactionStarted = false;
+        return res.status(409).json({
+          error: 'A staff member in this draft is no longer active on your team'
+        });
+      }
+
+      const key = `${staffId}|${shiftDate}`;
+      if (assignmentByStaffDate.has(key)) {
+        await connection.rollback();
+        transactionStarted = false;
+        return res.status(400).json({
+          error: 'A staff member cannot have two shifts on the same day'
+        });
+      }
+      assignmentByStaffDate.set(key, shiftType);
+
+      const onApprovedLeave = leaveRows.some(
+        (leave) =>
+          Number(leave.staff_id) === staffId &&
+          leave.start_date <= shiftDate &&
+          leave.end_date >= shiftDate
+      );
+      if (onApprovedLeave) {
+        await connection.rollback();
+        transactionStarted = false;
+        return res.status(409).json({
+          error: 'The draft assigns a staff member during approved leave'
+        });
+      }
+    }
+
+    for (const assignment of assignments) {
+      const staffId = Number(assignment.staff_id);
+      if (assignment.shift_type !== 'day') continue;
+
+      const [year, month, day] = assignment.shift_date.split('-').map(Number);
+      const previousDate = formatDate(
+        new Date(year, month - 1, day - 1)
+      );
+      const previousShift = assignmentByStaffDate.get(
+        `${staffId}|${previousDate}`
+      );
+
+      if (
+        previousShift === 'night' ||
+        (assignment.shift_date === from && previousNight.has(staffId))
+      ) {
+        await connection.rollback();
+        transactionStarted = false;
+        return res.status(409).json({
+          error: 'A night shift cannot be followed by a day shift the next day'
+        });
+      }
+    }
+
+    await connection.query(
+      `DELETE FROM staff_shift
+       WHERE hospital_id = ?
+         AND shift_date BETWEEN ? AND ?`,
+      [hospitalId, from, to]
+    );
+
+    for (const assignment of assignments) {
+      await connection.query(
+        `INSERT INTO staff_shift
+           (staff_id, hospital_id, shift_date, shift_type, assigned_by)
+         VALUES (?, ?, ?, ?, ?)`,
+        [
+          Number(assignment.staff_id),
+          hospitalId,
+          assignment.shift_date,
+          assignment.shift_type,
+          Number(req.user.id)
+        ]
+      );
+    }
+
+    await connection.commit();
+    transactionStarted = false;
+    return res.json({
+      message: 'Reviewed shift draft applied',
+      from,
+      to,
+      assignment_count: assignments.length
+    });
+  } catch (error) {
+    if (connection && transactionStarted) {
+      await connection.rollback();
+    }
+    console.error('Apply auto-schedule error:', error);
+    return res.status(500).json({ error: 'Failed to apply shift draft' });
+  } finally {
+    if (connection) {
+      connection.release();
+    }
   }
 };
 

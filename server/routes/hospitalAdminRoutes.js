@@ -37,6 +37,8 @@ router.get('/hospital', controller.getHospitalDetails);
 router.get('/team', controller.getTeam);
 router.get('/shifts', controller.getShifts);
 router.put('/shifts', controller.assignShift);
+router.post('/shifts/auto-generate', controller.previewAutoSchedule);
+router.post('/shifts/auto-generate/apply', controller.applyAutoSchedule);
 router.delete('/shifts/:staffId/:date', controller.removeShift);
 
 router.get('/accounts', controller.getAccounts);
