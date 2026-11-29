@@ -49,12 +49,19 @@ function withTimeout<T>(promise: Promise<T>, ms: number, step: string) {
 export default function LoginScreen() {
   const router = useRouter();
   const { refreshSession } = useAuth();
-  const params = useLocalSearchParams<{ role?: string }>();
+  const params = useLocalSearchParams<{
+    role?: string;
+    phone?: string;
+    registered?: string;
+  }>();
 
   const role: UserRole = params.role === 'driver' ? 'driver' : 'patient';
   const isPatient = role === 'patient';
 
-  const [identifier, setIdentifier] = useState('');
+  const registered = params.registered === '1';
+  const [identifier, setIdentifier] = useState(
+    typeof params.phone === 'string' ? params.phone : '',
+  );
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -243,6 +250,11 @@ export default function LoginScreen() {
                 ? 'Sign in to access emergency assistance and your medical information.'
                 : 'Sign in to access your ambulance assignments and response operations.'}
             </Text>
+            {registered && (
+              <Text style={styles.registrationNotice}>
+                Account created and phone verified. Sign in to continue.
+              </Text>
+            )}
           </View>
 
           <View style={styles.form}>
@@ -296,16 +308,21 @@ export default function LoginScreen() {
             </Pressable>
 
             {isPatient && (
-              <Pressable
-                onPress={() =>
-                  Alert.alert(
-                    'Password recovery',
-                    'Patient password recovery will be connected in a later step.',
-                  )
-                }
-              >
-                <Text style={styles.forgotPassword}>Forgot password?</Text>
-              </Pressable>
+              <View style={styles.patientLinks}>
+                <Pressable
+                  onPress={() =>
+                    Alert.alert(
+                      'Password recovery',
+                      'Patient password recovery will be connected in a later step.',
+                    )
+                  }
+                >
+                  <Text style={styles.forgotPassword}>Forgot password?</Text>
+                </Pressable>
+                <Pressable onPress={() => router.push('/register')}>
+                  <Text style={styles.registerLink}>New to MediRescue? Create a patient account</Text>
+                </Pressable>
+              </View>
             )}
           </View>
 
@@ -410,6 +427,13 @@ const styles = StyleSheet.create({
     marginTop: 15,
     maxWidth: 310,
   },
+  registrationNotice: {
+    color: '#45D483',
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 14,
+    fontWeight: '700',
+  },
   form: {
     gap: 12,
   },
@@ -454,6 +478,16 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   forgotPassword: {
+    color: '#F05B66',
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
+    padding: 12,
+  },
+  patientLinks: {
+    alignItems: 'center',
+  },
+  registerLink: {
     color: '#F05B66',
     fontSize: 12,
     fontWeight: '700',
