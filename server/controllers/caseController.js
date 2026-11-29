@@ -1,4 +1,5 @@
 const pool = require('../config/db');
+const notificationService = require('../services/notificationService');
 
 // Must match hospital_service_prices.service_name exactly.
 const EMERGENCY_SERVICE_NAME = 'Emergency Medical Response';
@@ -293,6 +294,16 @@ exports.createCase = async (req, res) => {
 
     await connection.commit();
 
+    notificationService.createNotification({
+      recipientRole: 'patient',
+      recipientId: patientId,
+      caseId,
+      type: 'case_requested',
+      title: 'Emergency request sent',
+      body: `Your case #${caseId} was sent to ${selectedHospital.name}.`,
+      data: { url: '/case-details', caseId },
+    }).catch((error) => console.error('Case notification failed:', error));
+
     let message = 'Emergency request sent successfully';
 
     if (wasRerouted) {
@@ -429,7 +440,7 @@ exports.updateCaseStatus = async (req, res) => {
     await connection.beginTransaction();
 
     const [cases] = await connection.query(`
-      SELECT id, status, hospital_id, ambulance_id, severity, payment_amount
+      SELECT id, patient_id, status, hospital_id, ambulance_id, severity, payment_amount
       FROM \`case\` WHERE id = ? AND hospital_id = ? FOR UPDATE
     `, [caseId, hospitalId]);
 
@@ -495,6 +506,15 @@ exports.updateCaseStatus = async (req, res) => {
     }
 
     await connection.commit();
+    notificationService.createNotification({
+      recipientRole: 'patient',
+      recipientId: emergencyCase.patient_id,
+      caseId,
+      type: `case_${status}`,
+      title: 'Emergency case updated',
+      body: `Case #${caseId} is now ${status.replaceAll('_', ' ')}.`,
+      data: { url: '/case-details', caseId },
+    }).catch((error) => console.error('Case status notification failed:', error));
     return res.status(200).json({ message: 'Case status updated successfully', case_id: caseId, status, changed_by: staffId, ambulance_released: status === 'closed' && Boolean(emergencyCase.ambulance_id) });
 
   } catch (err) {
@@ -526,7 +546,7 @@ exports.assignAmbulance = async (req, res) => {
     connection = await pool.getConnection();
     await connection.beginTransaction();
 
-    const [cases] = await connection.query(`SELECT id, hospital_id, ambulance_id, status FROM \`case\` WHERE id = ? AND hospital_id = ? FOR UPDATE`, [caseId, hospitalId]);
+    const [cases] = await connection.query(`SELECT id, patient_id, hospital_id, ambulance_id, status FROM \`case\` WHERE id = ? AND hospital_id = ? FOR UPDATE`, [caseId, hospitalId]);
 
     if (cases.length === 0) {
       await connection.rollback();
@@ -583,6 +603,24 @@ exports.assignAmbulance = async (req, res) => {
     await connection.query(`INSERT INTO case_status_log (case_id, status, changed_by, changed_at) VALUES (?, 'assigned', ?, NOW())`, [caseId, staffId]);
 
     await connection.commit();
+    notificationService.createNotification({
+      recipientRole: 'driver',
+      recipientId: ambulance.driver_id,
+      caseId,
+      type: 'case_assigned',
+      title: 'New ambulance assignment',
+      body: `Case #${caseId} has been assigned to you. Respond before the deadline.`,
+      data: { url: '/driver-assignments', caseId },
+    }).catch((error) => console.error('Driver assignment notification failed:', error));
+    notificationService.createNotification({
+      recipientRole: 'patient',
+      recipientId: emergencyCase.patient_id,
+      caseId,
+      type: 'ambulance_assigned',
+      title: 'Ambulance dispatched',
+      body: `An ambulance has been assigned to case #${caseId}.`,
+      data: { url: '/case-details', caseId },
+    }).catch((error) => console.error('Patient assignment notification failed:', error));
     return res.status(200).json({ message: 'Ambulance assigned successfully', case_id: caseId, ambulance_id: Number(ambulance_id), status: 'assigned', accept_deadline: deadline });
 
   } catch (err) {
@@ -611,7 +649,7 @@ exports.acceptCase = async (req, res) => {
     connection = await pool.getConnection();
     await connection.beginTransaction();
 
-    const [cases] = await connection.query(`SELECT id, status, ambulance_id, accept_deadline FROM \`case\` WHERE id = ? AND hospital_id = ? FOR UPDATE`, [caseId, hospitalId]);
+    const [cases] = await connection.query(`SELECT id, patient_id, status, ambulance_id, accept_deadline FROM \`case\` WHERE id = ? AND hospital_id = ? FOR UPDATE`, [caseId, hospitalId]);
 
     if (cases.length === 0) {
       await connection.rollback();
@@ -641,6 +679,15 @@ exports.acceptCase = async (req, res) => {
     await connection.query(`INSERT INTO case_status_log (case_id, status, changed_by, changed_at) VALUES (?, 'dispatched', ?, NOW())`, [caseId, driverId]);
 
     await connection.commit();
+    notificationService.createNotification({
+      recipientRole: 'patient',
+      recipientId: emergencyCase.patient_id,
+      caseId,
+      type: 'case_dispatched',
+      title: 'Ambulance accepted',
+      body: `The ambulance for case #${caseId} is now on the way.`,
+      data: { url: '/live-tracking', caseId },
+    }).catch((error) => console.error('Dispatch notification failed:', error));
     return res.status(200).json({ message: 'Case accepted successfully', case_id: caseId, status: 'dispatched' });
 
   } catch (err) {
@@ -709,7 +756,7 @@ exports.confirmDriverPickup = async (req, res) => {
     await connection.beginTransaction();
 
     const [cases] = await connection.query(`
-      SELECT c.id, c.status FROM \`case\` c
+      SELECT c.id, c.patient_id, c.status FROM \`case\` c
       INNER JOIN ambulance a ON a.id = c.ambulance_id AND a.hospital_id = c.hospital_id
       INNER JOIN staff s ON s.id = a.driver_id AND s.hospital_id = a.hospital_id AND s.role = 'driver'
       WHERE c.id = ? AND c.hospital_id = ? AND a.driver_id = ? FOR UPDATE
@@ -729,6 +776,15 @@ exports.confirmDriverPickup = async (req, res) => {
     await connection.query(`INSERT INTO case_status_log (case_id, status, changed_by, changed_at) VALUES (?, 'picked_up', ?, NOW())`, [caseId, driverId]);
 
     await connection.commit();
+    notificationService.createNotification({
+      recipientRole: 'patient',
+      recipientId: cases[0].patient_id,
+      caseId,
+      type: 'patient_picked_up',
+      title: 'Patient pickup confirmed',
+      body: `The ambulance has picked you up for case #${caseId}.`,
+      data: { url: '/live-tracking', caseId },
+    }).catch((error) => console.error('Pickup notification failed:', error));
     return res.status(200).json({ message: 'Patient pickup confirmed', case_id: caseId, status: 'picked_up' });
 
   } catch (err) {
@@ -759,7 +815,7 @@ exports.confirmHospitalArrival = async (req, res) => {
     await connection.beginTransaction();
 
     const [cases] = await connection.query(`
-      SELECT c.id, c.status FROM \`case\` c
+      SELECT c.id, c.patient_id, c.status FROM \`case\` c
       INNER JOIN ambulance a ON a.id = c.ambulance_id AND a.hospital_id = c.hospital_id
       INNER JOIN staff s ON s.id = a.driver_id AND s.hospital_id = a.hospital_id AND s.role = 'driver'
       WHERE c.id = ? AND c.hospital_id = ? AND a.driver_id = ? FOR UPDATE
@@ -779,6 +835,15 @@ exports.confirmHospitalArrival = async (req, res) => {
     await connection.query(`INSERT INTO case_status_log (case_id, status, changed_by, changed_at) VALUES (?, 'arrived_at_hospital', ?, NOW())`, [caseId, driverId]);
 
     await connection.commit();
+    notificationService.createNotification({
+      recipientRole: 'patient',
+      recipientId: cases[0].patient_id,
+      caseId,
+      type: 'arrived_at_hospital',
+      title: 'Arrived at hospital',
+      body: `The ambulance has arrived at the hospital for case #${caseId}.`,
+      data: { url: '/case-details', caseId },
+    }).catch((error) => console.error('Arrival notification failed:', error));
     return res.status(200).json({ message: 'Hospital arrival confirmed', case_id: caseId, status: 'arrived_at_hospital' });
 
   } catch (err) {
@@ -808,7 +873,7 @@ exports.confirmPatientHandover = async (req, res) => {
     connection = await pool.getConnection();
     await connection.beginTransaction();
 
-    const [cases] = await connection.query(`SELECT id, status FROM \`case\` WHERE id = ? AND hospital_id = ? FOR UPDATE`, [caseId, hospitalId]);
+    const [cases] = await connection.query(`SELECT id, patient_id, status FROM \`case\` WHERE id = ? AND hospital_id = ? FOR UPDATE`, [caseId, hospitalId]);
 
     if (cases.length === 0) {
       await connection.rollback();
@@ -824,6 +889,15 @@ exports.confirmPatientHandover = async (req, res) => {
     await connection.query(`INSERT INTO case_status_log (case_id, status, changed_by, changed_at) VALUES (?, 'handed_over', ?, NOW())`, [caseId, staffId]);
 
     await connection.commit();
+    notificationService.createNotification({
+      recipientRole: 'patient',
+      recipientId: cases[0].patient_id,
+      caseId,
+      type: 'patient_handed_over',
+      title: 'Patient handover complete',
+      body: `Your handover for case #${caseId} is complete.`,
+      data: { url: '/case-details', caseId },
+    }).catch((error) => console.error('Handover notification failed:', error));
     return res.status(200).json({ message: 'Patient handover confirmed', case_id: caseId, status: 'handed_over' });
 
   } catch (err) {

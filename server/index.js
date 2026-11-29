@@ -34,6 +34,7 @@ app.use('/api/mpesa', require('./routes/mpesaRoutes'));
 app.use('/api/settlement', require('./routes/settlementRoutes'));
 app.use('/api/team-member', require('./routes/teamMemberRoutes'));
 app.use('/api/ai', require('./routes/aiRoutes')); // file on disk must be named aiRoutes.js
+app.use('/api/notifications', require('./routes/notificationRoutes'));
 
 // Super Admin Routes
 app.use('/api/admin', require('./routes/adminAccountRoutes'));
@@ -51,6 +52,11 @@ const PORT = process.env.PORT || 5000;
 
 app.listen(PORT, () => {
   console.log(`MediRescue server running on port ${PORT}`);
+
+  const notificationService = require('./services/notificationService');
+  notificationService.ensureTables().catch((error) => {
+    console.error('Notification table setup failed:', error);
+  });
 
   const settlementController = require('./controllers/settlementController');
   settlementController.runCatchUpCheck().catch((error) => {

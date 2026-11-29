@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/services/AuthContext';
+import { NotificationBell } from '@/components/NotificationBell';
 import {
   assignmentService,
   type CaseOffer,
@@ -322,12 +323,15 @@ export default function DriverDashboard() {
             <Text style={styles.subtitle}>AMBULANCE DRIVER PORTAL</Text>
           </View>
 
-          <TouchableOpacity
-            style={styles.avatar}
-            onPress={() => router.push('/profile')}
-          >
-            <Text style={styles.avatarText}>{initials || 'D'}</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <NotificationBell />
+            <TouchableOpacity
+              style={styles.avatar}
+              onPress={() => router.push('/profile')}
+            >
+              <Text style={styles.avatarText}>{initials || 'D'}</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         <View style={styles.welcome}>

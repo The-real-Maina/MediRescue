@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/services/AuthContext';
 import { API_BASE_URL } from '@/constants/api';
+import { NotificationBell } from '@/components/NotificationBell';
 
 const COLORS = {
   background: '#081321',
@@ -384,15 +385,17 @@ export default function PatientDashboard() {
             <Text style={styles.subtitle}>PATIENT PORTAL</Text>
           </View>
 
-          {/* UPDATED: Profile button now routes to the new Profile screen */}
-          <TouchableOpacity
-            style={styles.profileButton}
-            onPress={() => router.push('/profile')}
-          >
-            <Text style={styles.profileInitial}>
-              {(user?.name || 'P').charAt(0).toUpperCase()}
-            </Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <NotificationBell />
+            <TouchableOpacity
+              style={styles.profileButton}
+              onPress={() => router.push('/profile')}
+            >
+              <Text style={styles.profileInitial}>
+                {(user?.name || 'P').charAt(0).toUpperCase()}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         <View style={styles.welcome}>

@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router-dom'
 import Sidebar from '../components/Sidebar'
 import ThemeToggle from '../components/ThemeToggle'
+import NotificationCenter from '../components/NotificationCenter'
 
 export default function DashboardLayout() {
   return (
@@ -12,6 +13,7 @@ export default function DashboardLayout() {
       }}
     >
       <Sidebar />
+      <NotificationCenter />
 
       <main
         style={{
