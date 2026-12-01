@@ -65,6 +65,7 @@ export default function LoginScreen() {
     typeof params.phone === 'string' ? params.phone : '',
   );
   const [password, setPassword] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async () => {
@@ -285,16 +286,29 @@ export default function LoginScreen() {
 
             <Text style={styles.label}>PASSWORD</Text>
 
-            <TextInput
-              style={styles.input}
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Enter your password"
-              placeholderTextColor="#718198"
-              secureTextEntry
-              autoCapitalize="none"
-              editable={!loading}
-            />
+            <View style={styles.passwordContainer}>
+              <TextInput
+                style={[styles.input, styles.passwordInput]}
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Enter your password"
+                placeholderTextColor="#718198"
+                secureTextEntry={!passwordVisible}
+                autoCapitalize="none"
+                editable={!loading}
+              />
+              <Pressable
+                onPress={() => setPasswordVisible((visible) => !visible)}
+                disabled={loading}
+                accessibilityRole="button"
+                accessibilityLabel={passwordVisible ? 'Hide password' : 'Show password'}
+                style={styles.passwordToggle}
+              >
+                <Text style={styles.passwordToggleText}>
+                  {passwordVisible ? 'Hide' : 'Show'}
+                </Text>
+              </Pressable>
+            </View>
 
             <Pressable
               style={[
@@ -457,6 +471,22 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
   },
+  passwordContainer: {
+    height: 55,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1B2B40',
+    borderWidth: 1,
+    borderColor: '#354960',
+    borderRadius: 13,
+  },
+  passwordInput: {
+    flex: 1,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+  },
+  passwordToggle: { paddingHorizontal: 15, paddingVertical: 12 },
+  passwordToggleText: { color: '#F05B66', fontSize: 12, fontWeight: '800' },
   loginButton: {
     height: 55,
     backgroundColor: '#E63946',

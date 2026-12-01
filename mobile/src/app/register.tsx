@@ -28,6 +28,8 @@ export default function RegisterScreen() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [confirmPasswordVisible, setConfirmPasswordVisible] = useState(false);
   const [code, setCode] = useState('');
   const [otpRequested, setOtpRequested] = useState(false);
   const [notice, setNotice] = useState('');
@@ -137,24 +139,52 @@ export default function RegisterScreen() {
     options: {
       placeholder: string;
       secure?: boolean;
+      visible?: boolean;
+      onToggleVisibility?: () => void;
       keyboardType?: 'default' | 'phone-pad';
       editable?: boolean;
     },
   ) => (
     <>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
-        style={styles.input}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={options.placeholder}
-        placeholderTextColor="#718198"
-        secureTextEntry={options.secure}
-        keyboardType={options.keyboardType || 'default'}
-        autoCapitalize="none"
-        autoCorrect={false}
-        editable={!loading && options.editable !== false}
-      />
+      {options.secure ? (
+        <View style={styles.passwordContainer}>
+          <TextInput
+            style={[styles.input, styles.passwordInput]}
+            value={value}
+            onChangeText={onChangeText}
+            placeholder={options.placeholder}
+            placeholderTextColor="#718198"
+            secureTextEntry={!options.visible}
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!loading && options.editable !== false}
+          />
+          <Pressable
+            onPress={options.onToggleVisibility}
+            disabled={loading}
+            accessibilityRole="button"
+            accessibilityLabel={options.visible ? 'Hide password' : 'Show password'}
+            style={styles.passwordToggle}
+          >
+            <Text style={styles.passwordToggleText}>
+              {options.visible ? 'Hide' : 'Show'}
+            </Text>
+          </Pressable>
+        </View>
+      ) : (
+        <TextInput
+          style={styles.input}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={options.placeholder}
+          placeholderTextColor="#718198"
+          keyboardType={options.keyboardType || 'default'}
+          autoCapitalize="none"
+          autoCorrect={false}
+          editable={!loading && options.editable !== false}
+        />
+      )}
     </>
   );
 
@@ -211,10 +241,16 @@ export default function RegisterScreen() {
               {renderField('PASSWORD', password, setPassword, {
                 placeholder: 'At least 6 characters',
                 secure: true,
+                visible: passwordVisible,
+                onToggleVisibility: () =>
+                  setPasswordVisible((visible) => !visible),
               })}
               {renderField('CONFIRM PASSWORD', confirmPassword, setConfirmPassword, {
                 placeholder: 'Enter your password again',
                 secure: true,
+                visible: confirmPasswordVisible,
+                onToggleVisibility: () =>
+                  setConfirmPasswordVisible((visible) => !visible),
               })}
             </View>
           ) : (
@@ -319,6 +355,22 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
   },
+  passwordContainer: {
+    height: 53,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1B2B40',
+    borderWidth: 1,
+    borderColor: '#354960',
+    borderRadius: 13,
+  },
+  passwordInput: {
+    flex: 1,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+  },
+  passwordToggle: { paddingHorizontal: 15, paddingVertical: 12 },
+  passwordToggleText: { color: '#F05B66', fontSize: 12, fontWeight: '800' },
   notice: { color: '#AAB9CB', fontSize: 13, lineHeight: 20, marginBottom: 4 },
   secondaryAction: {
     color: '#F05B66',

@@ -56,6 +56,8 @@ export default function ForgotPasswordScreen() {
   const [code, setCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [confirmPasswordVisible, setConfirmPasswordVisible] = useState(false);
   const [step, setStep] = useState<'request' | 'reset'>('request');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -194,27 +196,57 @@ export default function ForgotPasswordScreen() {
                   editable={!loading}
                 />
                 <Text style={styles.label}>NEW PASSWORD</Text>
-                <TextInput
-                  style={styles.input}
-                  value={newPassword}
-                  onChangeText={setNewPassword}
-                  placeholder="Use 8 to 72 characters"
-                  placeholderTextColor="#718198"
-                  secureTextEntry
-                  autoCapitalize="none"
-                  editable={!loading}
-                />
+                <View style={styles.passwordContainer}>
+                  <TextInput
+                    style={[styles.input, styles.passwordInput]}
+                    value={newPassword}
+                    onChangeText={setNewPassword}
+                    placeholder="Use 8 to 72 characters"
+                    placeholderTextColor="#718198"
+                    secureTextEntry={!passwordVisible}
+                    autoCapitalize="none"
+                    editable={!loading}
+                  />
+                  <Pressable
+                    onPress={() => setPasswordVisible((visible) => !visible)}
+                    disabled={loading}
+                    accessibilityRole="button"
+                    accessibilityLabel={passwordVisible ? 'Hide password' : 'Show password'}
+                    style={styles.passwordToggle}
+                  >
+                    <Text style={styles.passwordToggleText}>
+                      {passwordVisible ? 'Hide' : 'Show'}
+                    </Text>
+                  </Pressable>
+                </View>
                 <Text style={styles.label}>CONFIRM NEW PASSWORD</Text>
-                <TextInput
-                  style={styles.input}
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                  placeholder="Enter your new password again"
-                  placeholderTextColor="#718198"
-                  secureTextEntry
-                  autoCapitalize="none"
-                  editable={!loading}
-                />
+                <View style={styles.passwordContainer}>
+                  <TextInput
+                    style={[styles.input, styles.passwordInput]}
+                    value={confirmPassword}
+                    onChangeText={setConfirmPassword}
+                    placeholder="Enter your new password again"
+                    placeholderTextColor="#718198"
+                    secureTextEntry={!confirmPasswordVisible}
+                    autoCapitalize="none"
+                    editable={!loading}
+                  />
+                  <Pressable
+                    onPress={() =>
+                      setConfirmPasswordVisible((visible) => !visible)
+                    }
+                    disabled={loading}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      confirmPasswordVisible ? 'Hide password' : 'Show password'
+                    }
+                    style={styles.passwordToggle}
+                  >
+                    <Text style={styles.passwordToggleText}>
+                      {confirmPasswordVisible ? 'Hide' : 'Show'}
+                    </Text>
+                  </Pressable>
+                </View>
               </>
             )}
 
@@ -278,6 +310,22 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
   },
+  passwordContainer: {
+    height: 55,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1B2B40',
+    borderWidth: 1,
+    borderColor: '#354960',
+    borderRadius: 13,
+  },
+  passwordInput: {
+    flex: 1,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+  },
+  passwordToggle: { paddingHorizontal: 15, paddingVertical: 12 },
+  passwordToggleText: { color: '#F05B66', fontSize: 12, fontWeight: '800' },
   notice: { color: '#45D483', backgroundColor: '#173E36', padding: 13, borderRadius: 10, marginBottom: 14 },
   error: { color: '#FF9CA4', backgroundColor: '#3A202A', padding: 13, borderRadius: 10, marginBottom: 14 },
   submitButton: {

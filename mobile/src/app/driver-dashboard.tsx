@@ -17,6 +17,7 @@ import { NotificationBell } from '@/components/NotificationBell';
 import {
   assignmentService,
   type CaseOffer,
+  type DriverProfile,
 } from '@/services/assignmentService';
 
 const COLORS = {
@@ -42,6 +43,9 @@ export default function DriverDashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [actionCaseId, setActionCaseId] = useState<number | null>(null);
   const [offerError, setOfferError] = useState('');
+  const [driverProfile, setDriverProfile] = useState<DriverProfile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileError, setProfileError] = useState('');
 
   const driverName = user?.name?.trim() || 'Driver';
 
@@ -51,6 +55,27 @@ export default function DriverDashboard() {
     .slice(0, 2)
     .map((part) => part.charAt(0).toUpperCase())
     .join('');
+
+  const loadDriverProfile = useCallback(async () => {
+    if (!token) {
+      setProfileError('Your session has expired. Please log in again.');
+      setProfileLoading(false);
+      return;
+    }
+
+    setProfileLoading(true);
+    try {
+      const profile = await assignmentService.getDriverProfile(token);
+      setDriverProfile(profile);
+      setProfileError('');
+    } catch (error) {
+      setProfileError(
+        error instanceof Error ? error.message : 'Unable to load driver details.',
+      );
+    } finally {
+      setProfileLoading(false);
+    }
+  }, [token]);
 
   const loadOffers = useCallback(
     async (showLoading = false) => {
@@ -83,6 +108,10 @@ export default function DriverDashboard() {
   );
 
   useEffect(() => {
+    const profileTimer = setTimeout(() => {
+      void loadDriverProfile();
+    }, 0);
+
     const initialTimer = setTimeout(() => {
       void loadOffers(true);
     }, 0);
@@ -92,10 +121,11 @@ export default function DriverDashboard() {
     }, 10000);
 
     return () => {
+      clearTimeout(profileTimer);
       clearTimeout(initialTimer);
       clearInterval(interval);
     };
-  }, [loadOffers]);
+  }, [loadDriverProfile, loadOffers]);
 
   const performAction = async (caseId: number, action: DriverAction) => {
     if (!token) {
@@ -354,6 +384,89 @@ export default function DriverDashboard() {
             <View style={styles.availableDot} />
             <Text style={styles.availableText}>READY</Text>
           </View>
+        </View>
+
+        <View style={styles.driverDetailsCard}>
+          <View style={styles.driverDetailsHeader}>
+            <Text style={styles.driverDetailsTitle}>Your Driver Details</Text>
+            <TouchableOpacity
+              onPress={() => void loadDriverProfile()}
+              disabled={profileLoading}
+              accessibilityRole="button"
+              accessibilityLabel="Refresh driver details"
+            >
+              {profileLoading ? (
+                <ActivityIndicator color={COLORS.white} size="small" />
+              ) : (
+                <Text style={styles.profileRefreshText}>Refresh</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          {profileError ? (
+            <View>
+              <Text style={styles.profileError}>{profileError}</Text>
+              <TouchableOpacity
+                onPress={() => void loadDriverProfile()}
+                disabled={profileLoading}
+                style={styles.profileRetryButton}
+              >
+                <Text style={styles.profileRetryText}>Try Again</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <>
+              <View style={styles.profileDetail}>
+                <Text style={styles.profileLabel}>DRIVER</Text>
+                <Text style={styles.profileValue}>
+                  {driverProfile?.driver.name || driverName}
+                </Text>
+                <Text style={styles.profileSubValue}>
+                  {driverProfile?.driver.email || user?.email || 'Email not provided'}
+                </Text>
+                {driverProfile?.driver.id ? (
+                  <Text style={styles.profileSubValue}>
+                    Driver ID #{driverProfile.driver.id}
+                  </Text>
+                ) : null}
+              </View>
+
+              <View style={styles.profileDetail}>
+                <Text style={styles.profileLabel}>ASSIGNED HOSPITAL</Text>
+                <Text style={styles.profileValue}>
+                  {profileLoading
+                    ? 'Loading hospital details...'
+                    : driverProfile?.hospital.name || 'Hospital details unavailable'}
+                </Text>
+                {driverProfile?.hospital.location ? (
+                  <Text style={styles.profileSubValue}>
+                    {driverProfile.hospital.location}
+                  </Text>
+                ) : null}
+              </View>
+
+              <View style={styles.profileDetail}>
+                <Text style={styles.profileLabel}>ASSIGNED VEHICLE</Text>
+                {driverProfile?.ambulance ? (
+                  <>
+                    <Text style={styles.profileValue}>
+                      {driverProfile.ambulance.plate_number}
+                    </Text>
+                    <Text style={styles.profileSubValue}>
+                      Vehicle ID #{driverProfile.ambulance.id} ·{' '}
+                      {driverProfile.ambulance.status.replace(/_/g, ' ')}
+                    </Text>
+                  </>
+                ) : (
+                  <Text style={styles.profileSubValue}>
+                    {profileLoading
+                      ? 'Loading vehicle assignment...'
+                      : 'No vehicle is currently assigned to you.'}
+                  </Text>
+                )}
+              </View>
+            </>
+          )}
         </View>
 
         <View style={styles.sectionHeader}>
@@ -622,6 +735,45 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 30,
   },
+  driverDetailsCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 17,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginBottom: 25,
+  },
+  driverDetailsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 15,
+  },
+  driverDetailsTitle: { color: COLORS.white, fontSize: 16, fontWeight: 'bold' },
+  profileRefreshText: { color: COLORS.muted, fontSize: 12, fontWeight: '700' },
+  profileDetail: {
+    paddingVertical: 11,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  profileLabel: {
+    color: COLORS.muted,
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+  },
+  profileValue: { color: COLORS.white, fontSize: 14, fontWeight: '700', marginTop: 6 },
+  profileSubValue: { color: COLORS.muted, fontSize: 11, marginTop: 4, textTransform: 'capitalize' },
+  profileError: { color: '#FF9CA4', fontSize: 12, lineHeight: 18 },
+  profileRetryButton: {
+    alignSelf: 'flex-start',
+    backgroundColor: COLORS.surfaceLight,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginTop: 10,
+  },
+  profileRetryText: { color: COLORS.white, fontSize: 11, fontWeight: '700' },
   availabilityLabel: {
     color: COLORS.muted,
     fontSize: 9,

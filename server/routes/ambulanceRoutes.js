@@ -237,6 +237,85 @@ router.get(
 );
 
 // ==========================================
+// DRIVER: GET MY PROFILE AND ASSIGNMENTS
+// ==========================================
+
+router.get(
+  '/driver/profile',
+  authenticate,
+  authorize('driver'),
+  async (req, res) => {
+    const driverId = req.user.id;
+    const hospitalId = req.user.hospital_id;
+
+    if (!validId(driverId) || !validId(hospitalId)) {
+      return res.status(403).json({
+        error: 'Invalid driver account or hospital assignment'
+      });
+    }
+
+    try {
+      const [rows] = await pool.query(
+        `
+        SELECT
+          s.id AS driver_id,
+          s.name AS driver_name,
+          s.email AS driver_email,
+          s.hospital_id,
+          h.name AS hospital_name,
+          h.location AS hospital_location,
+          a.id AS ambulance_id,
+          a.plate_number,
+          a.status AS ambulance_status
+        FROM staff AS s
+        INNER JOIN hospital AS h
+          ON h.id = s.hospital_id
+        LEFT JOIN ambulance AS a
+          ON a.driver_id = s.id
+          AND a.hospital_id = s.hospital_id
+        WHERE s.id = ?
+          AND s.hospital_id = ?
+          AND s.role = 'driver'
+        LIMIT 1
+        `,
+        [driverId, hospitalId]
+      );
+
+      if (rows.length === 0) {
+        return res.status(404).json({
+          error: 'Driver profile not found'
+        });
+      }
+
+      const row = rows[0];
+      return res.status(200).json({
+        driver: {
+          id: row.driver_id,
+          name: row.driver_name,
+          email: row.driver_email,
+          hospital_id: row.hospital_id
+        },
+        hospital: {
+          id: row.hospital_id,
+          name: row.hospital_name,
+          location: row.hospital_location
+        },
+        ambulance: row.ambulance_id === null ? null : {
+          id: row.ambulance_id,
+          plate_number: row.plate_number,
+          status: row.ambulance_status
+        }
+      });
+    } catch (error) {
+      console.error('Get driver profile error:', error);
+      return res.status(500).json({
+        error: 'Failed to retrieve driver profile'
+      });
+    }
+  }
+);
+
+// ==========================================
 // DRIVER: GET MY ASSIGNED AMBULANCE
 // ==========================================
 

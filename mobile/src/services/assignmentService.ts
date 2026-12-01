@@ -17,6 +17,25 @@ export interface CaseOffer {
   hospital_lng?: number | string | null;
 }
 
+export interface DriverProfile {
+  driver: {
+    id: number;
+    name: string;
+    email: string | null;
+    hospital_id: number;
+  };
+  hospital: {
+    id: number;
+    name: string;
+    location: string | null;
+  };
+  ambulance: {
+    id: number;
+    plate_number: string;
+    status: string;
+  } | null;
+}
+
 async function apiRequest<T>(
   path: string,
   token: string,
@@ -73,6 +92,11 @@ async function apiRequest<T>(
 }
 
 export const assignmentService = {
+  /** GET /api/ambulances/driver/profile — this driver's hospital and vehicle. */
+  getDriverProfile(token: string): Promise<DriverProfile> {
+    return apiRequest<DriverProfile>('/ambulances/driver/profile', token);
+  },
+
   /** GET /api/cases/driver/assigned — cases assigned to this driver. */
   getMyOffers(token: string): Promise<CaseOffer[]> {
     return apiRequest<CaseOffer[]>('/cases/driver/assigned', token);
