@@ -124,9 +124,11 @@ idempotent; do not run it automatically at every server startup.
 
 ### Client configuration
 
-For the Vite website, set `VITE_GOOGLE_WEB_CLIENT_ID` in the Vercel project
-environment and register `http://localhost:5173` plus the production Vercel
-origin as authorized JavaScript origins. In `mobile/.env`, set
+For the Vite website, set `VITE_API_URL=https://medirescue.onrender.com/api`
+and `VITE_GOOGLE_WEB_CLIENT_ID` in the Vercel project environment. The website
+also falls back to this production API URL when `VITE_API_URL` is unset or
+incorrectly points at localhost. Register `http://localhost:5173` plus the
+production Vercel origin as authorized Google JavaScript origins. In `mobile/.env`, set
 `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`,
 `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`, and
 `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`. Rebuild the Expo development build after

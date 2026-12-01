@@ -1,11 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { API_ORIGIN } from '../config'
 
-const API_ORIGIN = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 const API_BASE = `${API_ORIGIN}/api/admin`
-
-// TEMPORARY DEBUG LINE: remove once the API address problem is solved
-console.log('API base is:', API_BASE)
 
 const blankStaff = {
   name: '',

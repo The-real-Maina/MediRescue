@@ -2,11 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
-
-// Production backend address, e.g. https://medirescue-api.onrender.com
-// (no trailing slash, no /api). When it is not set (local development),
-// nothing below runs and the app behaves exactly as before.
-const API_ORIGIN = (import.meta.env.VITE_API_ORIGIN || '').replace(/\/+$/, '')
+import { API_ORIGIN } from './config'
 
 if (API_ORIGIN) {
   const originalFetch = window.fetch.bind(window)
