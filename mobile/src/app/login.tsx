@@ -16,6 +16,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { API_BASE_URL } from '@/constants/api';
+import { authStorage } from '@/services/authStorage';
+import { useAuth } from '@/services/AuthContext';
 
 type UserRole = 'patient' | 'driver';
 
@@ -23,6 +25,7 @@ const REQUEST_TIMEOUT_MS = 25000;
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { refreshSession } = useAuth();
   const params = useLocalSearchParams<{
     role?: string;
     phone?: string;
@@ -127,7 +130,13 @@ export default function LoginScreen() {
         );
       }
 
-      if (data.requiresOtp && data.challengeId) {
+      if (data.requiresOtp === true) {
+        if (isPatient) {
+          throw new Error('Patient sign-in should not require a verification code. Please update the app and try again.');
+        }
+        if (!data.challengeId) {
+          throw new Error('The server did not return the expected verification challenge.');
+        }
         router.push({
           pathname: '/driver-otp',
           params: {
@@ -140,8 +149,17 @@ export default function LoginScreen() {
         return;
       }
 
-      throw new Error(
-        'The server did not return the expected verification challenge.',
+      if (!data.token || !data.user) {
+        throw new Error('The server returned an incomplete login response.');
+      }
+      if (data.user.role !== role) {
+        throw new Error('The authenticated account does not match the selected role.');
+      }
+
+      await authStorage.saveSession(data.token, data.user);
+      await refreshSession();
+      router.replace(
+        role === 'patient' ? '/patient-dashboard' : '/driver-dashboard',
       );
     } catch (error) {
       console.error('LOGIN error at step:', step, error);

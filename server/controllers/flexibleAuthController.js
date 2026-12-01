@@ -10,6 +10,7 @@ const OTP_EXPIRY_MINUTES = 10;
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_MAX_REQUESTS = 3;
 const OTP_COOLDOWN_SECONDS = 60;
+const LOGIN_OTP_ROLES = new Set(['hospital_staff', 'hospital_admin', 'driver']);
 let warnedAboutDerivedOtpSecret = false;
 
 function normalizeEmail(value) {
@@ -111,6 +112,12 @@ function allowedRole(role) {
     'super_admin',
   ].includes(role);
 }
+
+function requiresLoginOtp(role) {
+  return LOGIN_OTP_ROLES.has(role);
+}
+
+exports.requiresLoginOtp = requiresLoginOtp;
 
 async function findPatientByIdentifier(identifier) {
   const email = normalizeEmail(identifier);
@@ -374,25 +381,12 @@ exports.login = async (req, res) => {
       });
     }
 
-    let channel;
-    let destination;
-    if (role === 'patient') {
-      if (normalizeEmail(user.email)) {
-        channel = 'email';
-        destination = normalizeEmail(user.email);
-      } else if (normalizeKenyanPhone(user.phone)) {
-        channel = 'sms';
-        destination = normalizeKenyanPhone(user.phone);
-      } else {
-        return res.status(403).json({
-          error: 'Add an email address or phone number before signing in.',
-        });
-      }
-    } else {
-      channel = 'email';
-      destination = normalizeEmail(user.email);
+    if (!requiresLoginOtp(role)) {
+      return res.status(200).json(signInResponse(user, role));
     }
 
+    const channel = 'email';
+    const destination = normalizeEmail(user.email);
     if (!destination) {
       return res.status(403).json({
         error: 'This account has no verified contact for a login code.',
@@ -453,6 +447,20 @@ exports.verifyOtp = async (req, res) => {
     ) {
       await connection.rollback();
       return res.status(401).json({ error: 'Invalid or expired code.' });
+    }
+
+    if (
+      challenge.account_type !== 'staff' ||
+      !requiresLoginOtp(challenge.role)
+    ) {
+      await connection.query(
+        'UPDATE auth_login_otp SET used = 1 WHERE id = ?',
+        [challenge.id],
+      );
+      await connection.commit();
+      return res.status(401).json({
+        error: 'OTP sign-in is not enabled for this account. Sign in with your password.',
+      });
     }
 
     if (Number(challenge.attempts) >= OTP_MAX_ATTEMPTS) {
