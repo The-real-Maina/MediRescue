@@ -10,6 +10,7 @@ const OTP_EXPIRY_MINUTES = 10;
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_MAX_REQUESTS = 3;
 const OTP_COOLDOWN_SECONDS = 60;
+let warnedAboutDerivedOtpSecret = false;
 
 function normalizeEmail(value) {
   if (typeof value !== 'string') return null;
@@ -20,28 +21,49 @@ function normalizeEmail(value) {
   return email;
 }
 
-function hashOtp(code) {
+function getOtpHashSecret() {
   const secret = process.env.OTP_HASH_SECRET;
-  if (!secret || secret.length < 32) {
+  if (secret) {
+    if (secret.length < 32) {
+      const error = new Error('OTP hashing is not configured.');
+      error.statusCode = 503;
+      throw error;
+    }
+    return secret;
+  }
+
+  const jwtSecret = process.env.JWT_SECRET;
+  if (!jwtSecret || jwtSecret.length < 32) {
     const error = new Error('OTP hashing is not configured.');
     error.statusCode = 503;
     throw error;
   }
-  return crypto.createHmac('sha256', secret).update(code).digest('hex');
+
+  if (!warnedAboutDerivedOtpSecret) {
+    console.warn(
+      'OTP_HASH_SECRET is unset; deriving a separate OTP key from JWT_SECRET. Configure OTP_HASH_SECRET for production.',
+    );
+    warnedAboutDerivedOtpSecret = true;
+  }
+
+  return crypto
+    .createHmac('sha256', jwtSecret)
+    .update('MediRescue:otp-hash-key:v1')
+    .digest();
+}
+
+function hashOtp(code) {
+  return crypto.createHmac('sha256', getOtpHashSecret()).update(code).digest('hex');
 }
 
 function hashDestination(channel, destination) {
-  const secret = process.env.OTP_HASH_SECRET;
-  if (!secret || secret.length < 32) {
-    const error = new Error('OTP hashing is not configured.');
-    error.statusCode = 503;
-    throw error;
-  }
   return crypto
-    .createHmac('sha256', secret)
+    .createHmac('sha256', getOtpHashSecret())
     .update(`${channel}:${destination}`)
     .digest('hex');
 }
+
+exports.getOtpHashSecret = getOtpHashSecret;
 
 function otpMatches(code, storedHash) {
   const actual = Buffer.from(hashOtp(code), 'hex');

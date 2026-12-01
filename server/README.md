@@ -80,6 +80,10 @@ EMAIL_FROM=MediRescue <login@your-verified-domain.example>
 OTP_HASH_SECRET=use-a-random-secret-at-least-32-characters-long
 ```
 
+`OTP_HASH_SECRET` should be a separate random value of at least 32 characters.
+If it is unset, the server derives a domain-separated OTP key from `JWT_SECRET`
+and logs a warning; `JWT_SECRET` must also be at least 32 characters.
+
 `EMAIL_FROM` must use a sender domain verified with Resend; a personal Gmail
 address cannot be used as the sender. Keep the Resend key, OTP hash secret,
 SMS credentials, and existing `JWT_SECRET` server-side.
