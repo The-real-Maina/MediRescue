@@ -18,6 +18,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { API_BASE_URL } from '@/constants/api';
 import { authStorage } from '@/services/authStorage';
 import { useAuth } from '@/services/AuthContext';
+import GoogleSignInButton from '@/components/GoogleSignInButton';
 
 type UserRole = 'patient' | 'driver';
 
@@ -76,12 +77,16 @@ export default function LoginScreen() {
       return;
     }
 
-    if (isPatient && !/^\+?[0-9]{9,15}$/.test(cleanIdentifier)) {
-      Alert.alert(
-        'Invalid phone number',
-        'Enter a valid phone number, including the country code if necessary.',
-      );
-      return;
+    if (isPatient) {
+      const looksLikeEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanIdentifier);
+      const looksLikePhone = /^\+?[0-9]{9,15}$/.test(cleanIdentifier);
+      if (!looksLikeEmail && !looksLikePhone) {
+        Alert.alert(
+          'Invalid contact',
+          'Enter a valid email address or phone number.',
+        );
+        return;
+      }
     }
 
     if (!isPatient && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanIdentifier)) {
@@ -110,9 +115,7 @@ export default function LoginScreen() {
           Accept: 'application/json',
         },
         body: JSON.stringify({
-          ...(isPatient
-            ? { phone: cleanIdentifier }
-            : { email: cleanIdentifier }),
+          identifier: cleanIdentifier,
           password,
           role,
         }),
@@ -151,42 +154,21 @@ export default function LoginScreen() {
         );
       }
 
-      if (isPatient) {
-        if (!data.token || !data.user) {
-          throw new Error(
-            'The server returned an incomplete patient login response.',
-          );
-        }
-
-        step = 'saving your session on the phone';
-        await withTimeout(
-          authStorage.saveSession(data.token, data.user),
-          STORAGE_TIMEOUT_MS,
-          step,
-        );
-
-        // Load the freshly saved session into AuthContext so the dashboard
-        // has the token as soon as it opens.
-        step = 'loading your session';
-        await withTimeout(refreshSession(), STORAGE_TIMEOUT_MS, step);
-
-        console.log('LOGIN: success, opening dashboard');
-        router.replace('/patient-dashboard');
-        return;
-      }
-
       if (data.requiresOtp && data.challengeId) {
         router.push({
           pathname: '/driver-otp',
           params: {
             challengeId: data.challengeId,
+            role,
+            destinationHint: data.destinationHint || '',
+            channel: data.channel || 'email',
           },
         });
         return;
       }
 
       throw new Error(
-        'The server did not return the expected driver OTP challenge.',
+        'The server did not return the expected verification challenge.',
       );
     } catch (error) {
       console.error('LOGIN error at step:', step, error);
@@ -206,6 +188,42 @@ export default function LoginScreen() {
       Alert.alert('Login unsuccessful', message);
     } finally {
       clearTimeout(requestTimer);
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleIdToken = async (idToken: string) => {
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/google`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ idToken, role }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || 'Google sign-in failed.');
+      }
+      if (!data.token || !data.user) {
+        throw new Error('The server returned an incomplete login response.');
+      }
+
+      await withTimeout(
+        authStorage.saveSession(data.token, data.user),
+        STORAGE_TIMEOUT_MS,
+        'saving your Google session',
+      );
+      await withTimeout(refreshSession(), STORAGE_TIMEOUT_MS, 'loading your session');
+      router.replace(role === 'patient' ? '/patient-dashboard' : '/driver-dashboard');
+    } catch (error) {
+      Alert.alert(
+        'Google sign-in unsuccessful',
+        error instanceof Error ? error.message : 'Please try again.',
+      );
+    } finally {
       setLoading(false);
     }
   };
@@ -255,7 +273,7 @@ export default function LoginScreen() {
             </Text>
             {registered && (
               <Text style={styles.registrationNotice}>
-                Account created and phone verified. Sign in to continue.
+                Account created and contact verified. Sign in to continue.
               </Text>
             )}
             {passwordReset && (
@@ -267,7 +285,7 @@ export default function LoginScreen() {
 
           <View style={styles.form}>
             <Text style={styles.label}>
-              {isPatient ? 'PHONE NUMBER' : 'DRIVER EMAIL ADDRESS'}
+              {isPatient ? 'PHONE NUMBER OR EMAIL ADDRESS' : 'DRIVER EMAIL ADDRESS'}
             </Text>
 
             <TextInput
@@ -275,10 +293,10 @@ export default function LoginScreen() {
               value={identifier}
               onChangeText={setIdentifier}
               placeholder={
-                isPatient ? '+254 7XX XXX XXX' : 'driver@hospital.co.ke'
+                isPatient ? '+254 7XX XXX XXX or you@example.com' : 'driver@hospital.co.ke'
               }
               placeholderTextColor="#718198"
-              keyboardType={isPatient ? 'phone-pad' : 'email-address'}
+              keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
               editable={!loading}
@@ -341,6 +359,11 @@ export default function LoginScreen() {
                 </Pressable>
               </View>
             )}
+            <GoogleSignInButton
+              onIdToken={handleGoogleIdToken}
+              onError={(message) => Alert.alert('Google sign-in failed', message)}
+              disabled={loading}
+            />
           </View>
 
           <View style={styles.footer}>

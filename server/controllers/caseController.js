@@ -1,5 +1,6 @@
 const pool = require('../config/db');
 const notificationService = require('../services/notificationService');
+const { normalizeKenyanPhone, phoneVariants } = require('../utils/phone');
 
 // Must match hospital_service_prices.service_name exactly.
 const EMERGENCY_SERVICE_NAME = 'Emergency Medical Response';
@@ -122,6 +123,10 @@ exports.getNearestHospital = async (req, res) => {
 
 exports.createCase = async (req, res) => {
   const patientId = req.user.id;
+  const rawContactPhone = req.body?.contact_phone;
+  const contactPhone = rawContactPhone
+    ? normalizeKenyanPhone(rawContactPhone)
+    : null;
 
   const {
     emergency_type,
@@ -130,6 +135,12 @@ exports.createCase = async (req, res) => {
     pickup_lng,
     severity
   } = req.body;
+
+  if (rawContactPhone && !contactPhone) {
+    return res.status(400).json({
+      error: 'Enter a valid Kenyan call-back number, such as 0712345678.',
+    });
+  }
 
   if (
     !emergency_type ||
@@ -171,6 +182,47 @@ exports.createCase = async (req, res) => {
   try {
     connection = await pool.getConnection();
     await connection.beginTransaction();
+
+    const [patients] = await connection.query(
+      'SELECT id, phone FROM patient WHERE id = ? FOR UPDATE',
+      [patientId],
+    );
+    if (!patients.length) {
+      await connection.rollback();
+      return res.status(404).json({ error: 'Patient account was not found.' });
+    }
+
+    let callBackPhone = patients[0].phone || null;
+    if (!patients[0].phone) {
+      if (!contactPhone) {
+        await connection.rollback();
+        return res.status(409).json({
+          code: 'PHONE_REQUIRED',
+          error: 'Add a call-back phone number before requesting an ambulance.',
+        });
+      }
+
+      const variants = phoneVariants(contactPhone);
+      const [existingPhones] = await connection.query(
+        `SELECT id FROM patient
+          WHERE phone IN (${variants.map(() => '?').join(', ')})
+            AND id <> ?
+          LIMIT 1`,
+        [...variants, patientId],
+      );
+      if (existingPhones.length) {
+        await connection.rollback();
+        return res.status(409).json({
+          error: 'This phone number is already linked to another account.',
+        });
+      }
+
+      await connection.query(
+        'UPDATE patient SET phone = ? WHERE id = ?',
+        [contactPhone, patientId],
+      );
+      callBackPhone = contactPhone;
+    }
 
     const [hospitals] = await connection.query(`
       SELECT id, name, location, latitude, longitude
@@ -323,6 +375,7 @@ exports.createCase = async (req, res) => {
       case_id: caseId,
       status: 'requested',
       severity: normalizedSeverity,
+      patient_phone: callBackPhone,
       payment_amount: paymentAmount,
       hospital: {
         id: selectedHospital.id,

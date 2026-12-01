@@ -21,10 +21,17 @@ import { useAuth } from '@/services/AuthContext';
 
 const REQUEST_TIMEOUT_MS = 25000;
 
-export default function DriverOtpScreen() {
+export default function LoginOtpScreen() {
   const router = useRouter();
   const { refreshSession } = useAuth();
-  const { challengeId } = useLocalSearchParams<{ challengeId: string }>();
+  const { challengeId, role, destinationHint, channel } =
+    useLocalSearchParams<{
+      challengeId: string;
+      role: string;
+      destinationHint?: string;
+      channel?: string;
+    }>();
+  const expectedRole = role === 'patient' ? 'patient' : 'driver';
 
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
@@ -52,7 +59,7 @@ export default function DriverOtpScreen() {
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/staff-otp/verify`, {
+      const response = await fetch(`${API_BASE_URL}/auth/verify-otp`, {
         method: 'POST',
         signal: controller.signal,
         headers: {
@@ -89,8 +96,8 @@ export default function DriverOtpScreen() {
         throw new Error('The server returned an incomplete login response.');
       }
 
-      if (data.user.role !== 'driver') {
-        throw new Error('The authenticated account is not a driver account.');
+      if (data.user.role !== expectedRole) {
+        throw new Error('The authenticated account does not match the selected role.');
       }
 
       await authStorage.saveSession(data.token, data.user);
@@ -99,7 +106,9 @@ export default function DriverOtpScreen() {
       // token as soon as it opens.
       await refreshSession();
 
-      router.replace('/driver-dashboard');
+      router.replace(
+        expectedRole === 'patient' ? '/patient-dashboard' : '/driver-dashboard',
+      );
     } catch (error) {
       let message = 'Unable to verify your code.';
 
@@ -156,7 +165,7 @@ export default function DriverOtpScreen() {
               <Text style={styles.shieldIcon}>🔐</Text>
             </View>
 
-            <Text style={styles.eyebrow}>DRIVER ACCOUNT SECURITY</Text>
+            <Text style={styles.eyebrow}>ACCOUNT SECURITY</Text>
 
             <Text style={styles.title}>
               Verify your{'\n'}
@@ -164,7 +173,8 @@ export default function DriverOtpScreen() {
             </Text>
 
             <Text style={styles.description}>
-              Enter the six-digit verification code for your driver account.
+              Enter the six-digit code sent to your {channel === 'sms' ? 'phone' : 'email'}.
+              {destinationHint ? ` (${destinationHint})` : ''}
             </Text>
           </View>
 
@@ -209,12 +219,10 @@ export default function DriverOtpScreen() {
           <View style={styles.notice}>
             <Text style={styles.noticeTitle}>
               <Text style={styles.noticeIcon}>ℹ </Text>
-              Development mode
+              Security notice
             </Text>
             <Text style={styles.noticeText}>
-              The code is currently printed in the server logs (the Render
-              Logs tab). This will later be replaced with secure SMS
-              delivery.
+              The code expires in 10 minutes and can only be used once.
             </Text>
           </View>
 

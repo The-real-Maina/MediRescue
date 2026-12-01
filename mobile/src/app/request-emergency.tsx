@@ -18,6 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/services/AuthContext';
 import { API_BASE_URL } from '@/constants/api';
+import { authStorage } from '@/services/authStorage';
 
 const COLORS = {
   background: '#081321',
@@ -72,10 +73,11 @@ type HospitalState = 'idle' | 'loading' | 'ready' | 'error';
 
 export default function RequestEmergencyScreen() {
   const router = useRouter();
-  const { token } = useAuth();
+  const { token, user, refreshSession } = useAuth();
 
   const [emergencyType, setEmergencyType] = useState('');
   const [description, setDescription] = useState('');
+  const [contactPhone, setContactPhone] = useState(user?.phone || '');
   const [severity, setSeverity] = useState('moderate');
   const [coords, setCoords] = useState<Coordinates | null>(null);
   const [locationState, setLocationState] = useState<LocationState>('loading');
@@ -221,6 +223,7 @@ export default function RequestEmergencyScreen() {
         body: JSON.stringify({
           emergency_type: emergencyType,
           emergency_desc: description.trim(),
+          contact_phone: contactPhone.trim() || user?.phone || '',
           severity,
           pickup_lat: coords.lat,
           pickup_lng: coords.lng,
@@ -246,6 +249,13 @@ export default function RequestEmergencyScreen() {
       }
 
       const result = data as EmergencyResponse;
+      if (data.patient_phone && user && token) {
+        await authStorage.saveSession(token, {
+          ...user,
+          phone: data.patient_phone,
+        });
+        await refreshSession();
+      }
 
       Alert.alert(
         'Emergency request recorded',
@@ -343,6 +353,22 @@ export default function RequestEmergencyScreen() {
             maxLength={500}
             textAlignVertical="top"
           />
+
+          <Text style={styles.label}>Call-back phone number</Text>
+          <TextInput
+            style={styles.contactInput}
+            value={contactPhone || user?.phone || ''}
+            onChangeText={setContactPhone}
+            placeholder="0712345678"
+            placeholderTextColor="#718198"
+            keyboardType="phone-pad"
+            autoComplete="tel"
+            editable={!submitting}
+          />
+          <Text style={styles.helpText}>
+            Required for dispatch if your account does not already have a phone
+            number. It is saved to your patient profile.
+          </Text>
 
           <Text style={styles.label}>Severity</Text>
           <View style={styles.chipRow}>
@@ -595,6 +621,16 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
+    color: COLORS.white,
+    fontSize: 14,
+  },
+  contactInput: {
+    minHeight: 52,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    paddingHorizontal: 15,
     color: COLORS.white,
     fontSize: 14,
   },

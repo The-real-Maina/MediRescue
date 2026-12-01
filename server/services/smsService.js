@@ -5,27 +5,11 @@ const username = process.env.AT_USERNAME;
 const apiKey = process.env.AT_API_KEY;
 const environment = process.env.AT_ENV || 'sandbox';
 
-if (environment !== 'sandbox') {
-  throw new Error('MediRescue SMS is restricted to sandbox mode.');
+if (!['sandbox', 'production'].includes(environment)) {
+  throw new Error("AT_ENV must be either 'sandbox' or 'production'.");
 }
 
-if (
-  !username ||
-  !apiKey ||
-  apiKey === 'YOUR_ACTUAL_SANDBOX_API_KEY' ||
-  apiKey === 'PASTE_YOUR_ACTUAL_SANDBOX_KEY_HERE'
-) {
-  throw new Error(
-    "Missing Africa's Talking credentials. Check AT_USERNAME and AT_API_KEY."
-  );
-}
-
-const africasTalking = AfricasTalking({
-  username,
-  apiKey
-});
-
-const sms = africasTalking.SMS;
+let sms;
 
 function toKenyanInternationalPhone(phone) {
   const value = String(phone).trim().replace(/[\s()-]/g, '');
@@ -47,17 +31,50 @@ function toKenyanInternationalPhone(phone) {
   );
 }
 
-async function sendOtpSms(phone, code) {
+async function sendOtpSms(phone, code, expiresInMinutes = 5) {
+  if (
+    !username ||
+    !apiKey ||
+    apiKey === 'YOUR_ACTUAL_SANDBOX_API_KEY' ||
+    apiKey === 'PASTE_YOUR_ACTUAL_SANDBOX_KEY_HERE'
+  ) {
+    const error = new Error(
+      "Missing Africa's Talking credentials. Check AT_USERNAME and AT_API_KEY."
+    );
+    error.statusCode = 503;
+    throw error;
+  }
+  if (environment === 'production' && username === 'sandbox') {
+    const error = new Error(
+      "Production SMS requires your Africa's Talking live username."
+    );
+    error.statusCode = 503;
+    throw error;
+  }
+
   const internationalPhone = toKenyanInternationalPhone(phone);
 
   const message =
     `Your MediRescue verification code is ${code}. ` +
-    'It expires in 5 minutes. Do not share this code with anyone.';
+    `It expires in ${expiresInMinutes} minutes. Do not share this code with anyone.`;
 
-  return sms.send({
+  const messageOptions = {
     to: [internationalPhone],
     message
-  });
+  };
+  if (process.env.AT_SENDER_ID) {
+    messageOptions.from = process.env.AT_SENDER_ID;
+  }
+  if (environment === 'production' && !messageOptions.from) {
+    const error = new Error('AT_SENDER_ID is required for production OTP delivery.');
+    error.statusCode = 503;
+    throw error;
+  }
+
+  if (!sms) {
+    sms = AfricasTalking({ username, apiKey }).SMS;
+  }
+  return sms.send(messageOptions);
 }
 
 module.exports = { sendOtpSms };

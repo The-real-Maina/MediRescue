@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "e9a277c5-8f0a-4c8b-ad64-bc5b3ef12de2"
+      }
+    },
+    "android": {
+      "package": "com.sirjarek.medirescue"
+    }
+  }
+}

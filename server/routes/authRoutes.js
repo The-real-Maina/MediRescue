@@ -3,21 +3,27 @@ const router = express.Router();
 
 const authController = require('../controllers/authController');
 const authPasswordController = require('../controllers/authPasswordController');
+const flexibleAuthController = require('../controllers/flexibleAuthController');
 const { authenticate } = require('../middleware/auth');
 
 // Patient registration — OTP verification required
 router.post('/register/request-otp', authController.requestRegistrationOtp);
 router.post('/register/verify-otp', authController.verifyRegistrationOtp);
 
-// Login — password verification
-router.post('/login', authController.login);
+// Flexible login — password verification followed by a one-time code.
+router.post('/login', flexibleAuthController.login);
+router.post('/verify-otp', flexibleAuthController.verifyOtp);
+router.post('/google', flexibleAuthController.googleLogin);
 
-// Second login step — hospital staff, hospital admins and drivers
-router.post('/staff-otp/verify', authController.verifyStaffLoginOtp);
-
-// Existing patient OTP login — unchanged
-router.post('/otp/request', authController.requestOtp);
-router.post('/otp/verify', authController.verifyOtp);
+// Patient email/phone registration with contact verification.
+router.post(
+  '/register/patient/request-otp',
+  flexibleAuthController.requestPatientRegistrationOtp,
+);
+router.post(
+  '/register/patient/verify-otp',
+  flexibleAuthController.verifyPatientRegistrationOtp,
+);
 
 // Patient forgot password — request recovery OTP
 router.post(

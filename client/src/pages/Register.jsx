@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import ThemeToggle from '../components/ThemeToggle'
+import GoogleSignInButton from '../components/GoogleSignInButton'
 import { API_URL as API_BASE_URL } from '../config'
 
 const API_URL = `${API_BASE_URL}/auth`
 
 const initialForm = {
   name: '',
+  email: '',
   phone: '',
   password: '',
   confirmPassword: ''
@@ -101,6 +103,8 @@ function Register() {
   const [form, setForm] = useState(initialForm)
   const [otp, setOtp] = useState('')
   const [otpStep, setOtpStep] = useState(false)
+  const [challengeId, setChallengeId] = useState(null)
+  const [otpChannel, setOtpChannel] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -128,27 +132,33 @@ function Register() {
       return
     }
 
-    if (form.password.length < 6) {
-      setError('Password must contain at least six characters.')
+    if (form.password.length < 8 || form.password.length > 72) {
+      setError('Password must contain 8 to 72 characters.')
       return
     }
 
-    if (!form.name.trim() || !form.phone.trim()) {
-      setError('Enter your full name and phone number.')
+    if (!form.name.trim() || (!form.phone.trim() && !form.email.trim())) {
+      setError('Enter your full name and at least an email address or phone number.')
+      return
+    }
+
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      setError('Enter a valid email address.')
       return
     }
 
     setLoading(true)
 
     try {
-      const response = await fetch(`${API_URL}/register/request-otp`, {
+      const response = await fetch(`${API_URL}/register/patient/request-otp`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
           name: form.name.trim(),
-          phone: form.phone.trim(),
+          email: form.email.trim() || undefined,
+          phone: form.phone.trim() || undefined,
           password: form.password,
           confirmPassword: form.confirmPassword
         })
@@ -160,10 +170,12 @@ function Register() {
         throw new Error(data.error || 'Could not request verification code.')
       }
 
+      setChallengeId(data.challengeId)
+      setOtpChannel(data.channel || (form.email.trim() ? 'email' : 'sms'))
       setOtpStep(true)
       setMessage(
         data.message ||
-        'Verification code requested. Check your SMS messages.'
+        'Verification code requested. Check your email or SMS.'
       )
     } catch (err) {
       setError(err.message || 'Unable to request verification code.')
@@ -188,13 +200,13 @@ function Register() {
     setLoading(true)
 
     try {
-      const response = await fetch(`${API_URL}/register/verify-otp`, {
+      const response = await fetch(`${API_URL}/register/patient/verify-otp`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          phone: form.phone.trim(),
+          challengeId,
           code: otp
         })
       })
@@ -202,7 +214,7 @@ function Register() {
       const data = await response.json()
 
       if (!response.ok) {
-        throw new Error(data.error || 'Phone verification failed.')
+        throw new Error(data.error || 'Contact verification failed.')
       }
 
       navigate('/login', {
@@ -213,6 +225,34 @@ function Register() {
       })
     } catch (err) {
       setError(err.message || 'Unable to verify your phone number.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleGoogleCredential = async credential => {
+    if (loading) return
+    setError('')
+    setLoading(true)
+    try {
+      const response = await fetch(`${API_URL}/google`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken: credential, role: 'patient' })
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        throw new Error(data.error || 'Google sign-in failed.')
+      }
+      if (!data.token || !data.user) {
+        throw new Error('The server returned an incomplete Google session.')
+      }
+      localStorage.setItem('medirescue_last_activity', String(Date.now()))
+      localStorage.setItem('medirescue_token', data.token)
+      localStorage.setItem('medirescue_user', JSON.stringify(data.user))
+      navigate('/patient-dashboard', { replace: true })
+    } catch (err) {
+      setError(err.message || 'Google sign-in failed.')
     } finally {
       setLoading(false)
     }
@@ -233,7 +273,7 @@ function Register() {
         placeholder={options.placeholder || ''}
         autoComplete={options.autoComplete}
         minLength={options.minLength}
-        required
+        required={options.required !== false}
         disabled={loading || otpStep}
         style={{
           ...styles.input,
@@ -329,7 +369,7 @@ function Register() {
                 color: '#ffffff'
               }}
             >
-              {otpStep ? 'Verify Your Phone Number' : 'Create Your Patient Account'}
+              {otpStep ? 'Verify Your Contact' : 'Create Your Patient Account'}
             </h1>
 
             <p
@@ -342,8 +382,8 @@ function Register() {
               }}
             >
               {otpStep
-                ? `Enter the six-digit code sent to ${form.phone}. Your account will be created after successful verification.`
-                : 'Register with MediRescue to request emergency medical assistance, follow your cases, and manage your medical response payments.'}
+                ? `Enter the six-digit code sent by ${otpChannel === 'email' ? 'email' : 'SMS'}. Your account will be created after successful verification.`
+                : 'Register with an email address, phone number, or both. You can add a phone number later if you sign up with Google.'}
             </p>
           </div>
         </header>
@@ -357,12 +397,12 @@ function Register() {
                 color: 'var(--heading)'
               }}
             >
-              {otpStep ? 'Phone Verification' : 'Patient Information'}
+              {otpStep               ? 'Contact Verification' : 'Patient Information'}
             </h2>
 
             <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 13 }}>
               {otpStep
-                ? 'Check your SMS messages and enter your verification code.'
+                ? 'Check the destination shown in the message above and enter your verification code.'
                 : 'Complete the details below to begin registration.'}
             </p>
           </div>
@@ -409,10 +449,18 @@ function Register() {
                   autoComplete: 'name'
                 })}
 
-                {renderInput('Phone Number *', 'phone', {
+                {renderInput('Email Address (optional)', 'email', {
+                  type: 'email',
+                  placeholder: 'you@example.com',
+                  autoComplete: 'email',
+                  required: false
+                })}
+
+                {renderInput('Phone Number (optional)', 'phone', {
                   type: 'tel',
                   placeholder: 'e.g. 0712345678',
-                  autoComplete: 'tel'
+                  autoComplete: 'tel',
+                  required: false
                 })}
               </div>
 
@@ -420,7 +468,7 @@ function Register() {
                 <h3 style={styles.sectionTitle}>Account Security</h3>
 
                 <p style={styles.sectionDescription}>
-                  Set a password with at least six characters to protect your account.
+                  Set a password with 8 to 72 characters to protect your account.
                 </p>
 
                 <div style={styles.grid}>
@@ -437,7 +485,8 @@ function Register() {
                       onChange={handleChange}
                       placeholder="Create a password"
                       autoComplete="new-password"
-                      minLength={6}
+                      minLength={8}
+                      maxLength={72}
                       required
                       disabled={loading}
                       style={styles.input}
@@ -497,7 +546,7 @@ function Register() {
                   lineHeight: 1.6
                 }}
               >
-                Your account will only be created after phone verification.
+                Your account will only be created after email or phone verification.
               </p>
 
               <div
@@ -578,7 +627,7 @@ function Register() {
                   lineHeight: 1.6
                 }}
               >
-                The code expires after five minutes. If it expires, go back and request a new code.
+                The code expires after 10 minutes. If it expires, go back and request a new code.
               </p>
 
               <div
@@ -623,6 +672,23 @@ function Register() {
                 </button>
               </div>
             </form>
+          )}
+
+          {!otpStep && (
+            <div style={{ marginTop: 18 }}>
+              {import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID ? (
+                <GoogleSignInButton
+                  clientId={import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID}
+                  onCredential={handleGoogleCredential}
+                  onError={setError}
+                  disabled={loading}
+                />
+              ) : (
+                <p style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: 12 }}>
+                  Google sign-up will appear after VITE_GOOGLE_WEB_CLIENT_ID is configured.
+                </p>
+              )}
+            </div>
           )}
 
           <div style={{ textAlign: 'center', marginTop: 30 }}>

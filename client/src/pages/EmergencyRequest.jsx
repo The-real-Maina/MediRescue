@@ -283,9 +283,18 @@ function EmergencyRequest() {
 
   const locationRequestRef = useRef(0)
 
+  const [storedPatientPhone] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('medirescue_user') || '{}').phone || ''
+    } catch {
+      return ''
+    }
+  })
+
   const initialFormData = {
     emergency_type: '',
     emergency_desc: '',
+    contact_phone: storedPatientPhone,
     severity: 'moderate',
     pickup_lat: '',
     pickup_lng: ''
@@ -322,7 +331,6 @@ function EmergencyRequest() {
         navigate('/login')
         return
       }
-
       const response = await fetch('http://192.168.137.1:5000/api/cases/nearest-hospital', {
         method: 'POST',
         headers: {
@@ -434,6 +442,7 @@ function EmergencyRequest() {
       navigate('/login')
       return
     }
+    const savedUser = JSON.parse(localStorage.getItem('medirescue_user') || '{}')
 
     setLoading(true)
 
@@ -447,6 +456,7 @@ function EmergencyRequest() {
         body: JSON.stringify({
           emergency_type: formData.emergency_type,
           emergency_desc: formData.emergency_desc,
+          contact_phone: formData.contact_phone || savedUser.phone || '',
           severity: formData.severity,
           pickup_lat: Number(formData.pickup_lat),
           pickup_lng: Number(formData.pickup_lng)
@@ -462,6 +472,13 @@ function EmergencyRequest() {
 
       if (!response.ok) {
         throw new Error(data.error || 'Failed to create emergency request')
+      }
+
+      if (data.patient_phone) {
+        localStorage.setItem(
+          'medirescue_user',
+          JSON.stringify({ ...savedUser, phone: data.patient_phone })
+        )
       }
 
       const hospitalName = data.hospital?.name || 'Hospital name unavailable'
@@ -481,7 +498,10 @@ function EmergencyRequest() {
       )
 
       locationRequestRef.current += 1
-      setFormData(initialFormData)
+      setFormData((current) => ({
+        ...initialFormData,
+        contact_phone: current.contact_phone
+      }))
       setLocationFound(false)
       setNearestHospital(null)
       setHospitalError('')
@@ -507,6 +527,7 @@ function EmergencyRequest() {
         try {
           const token = localStorage.getItem('medirescue_token')
           if (!token) { navigate('/login'); return; }
+          const savedUser = JSON.parse(localStorage.getItem('medirescue_user') || '{}')
 
           const res = await fetch('http://192.168.137.1:5000/api/cases', {
             method: 'POST',
@@ -514,6 +535,7 @@ function EmergencyRequest() {
             body: JSON.stringify({
               emergency_type: 'SOS Emergency',
               emergency_desc: 'One-tap SOS triggered. Patient requires immediate assistance.',
+              contact_phone: formData.contact_phone || savedUser.phone || '',
               severity: 'critical',
               pickup_lat: position.coords.latitude,
               pickup_lng: position.coords.longitude
@@ -522,6 +544,12 @@ function EmergencyRequest() {
 
           const data = await res.json()
           if (res.ok) {
+            if (data.patient_phone) {
+              localStorage.setItem(
+                'medirescue_user',
+                JSON.stringify({ ...savedUser, phone: data.patient_phone })
+              )
+            }
             setSuccess(`🚨 SOS Sent! An ambulance is being dispatched. Case ID: ${data.case_id}`)
             setTimeout(() => navigate('/my-cases'), 3000)
           } else {
@@ -626,6 +654,24 @@ function EmergencyRequest() {
                   <option value="Injury">Injury</option>
                   <option value="Other">Other</option>
                 </select>
+              </div>
+
+              <div style={styles.formGroup}>
+                <label htmlFor="contact_phone" style={styles.label}>Call-back Phone Number</label>
+                <input
+                  id="contact_phone"
+                  name="contact_phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  placeholder="0712345678"
+                  value={formData.contact_phone}
+                  onChange={handleChange}
+                  style={styles.input}
+                />
+                <p style={styles.helpText}>
+                  Required for ambulance dispatch if your account does not already have a phone number.
+                </p>
               </div>
 
               <div style={styles.formGroup}>

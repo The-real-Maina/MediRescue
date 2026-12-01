@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, Link, useLocation } from 'react-router-dom'
 import ThemeToggle from '../components/ThemeToggle'
+import GoogleSignInButton from '../components/GoogleSignInButton'
 import { API_URL as API_BASE_URL } from '../config'
 
 const API_URL = `${API_BASE_URL}/auth`
@@ -12,8 +13,6 @@ const roles = [
   { value: 'driver', label: 'Ambulance Driver', icon: '🚑', description: 'Ambulance operations' },
   { value: 'super_admin', label: 'Super Admin', icon: '⚙', description: 'System management' }
 ]
-
-const OTP_ROLES = ['hospital_staff', 'hospital_admin', 'driver']
 
 const styles = {
   page: { minHeight: '100vh', background: 'var(--bg)', fontFamily: "'Segoe UI', Arial, sans-serif", color: 'var(--heading)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '28px 16px', boxSizing: 'border-box' },
@@ -42,6 +41,7 @@ function Login() {
   const [otpStep, setOtpStep] = useState(false)
   const [challengeId, setChallengeId] = useState(null)
   const [otp, setOtp] = useState('')
+  const [otpMessage, setOtpMessage] = useState('')
 
   const [recoveryMode, setRecoveryMode] = useState('login')
   const [recoveryPhone, setRecoveryPhone] = useState('')
@@ -90,6 +90,29 @@ function Login() {
     navigate(destination, { replace: true })
   }
 
+  const handleGoogleCredential = async credential => {
+    if (loading) return
+    setError('')
+    setNotice('')
+    setLoading(true)
+    try {
+      const response = await fetch(`${API_URL}/google`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken: credential, role })
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        throw new Error(data.error || 'Google sign-in failed.')
+      }
+      finishLogin(data)
+    } catch (err) {
+      setError(err.message || 'Google sign-in failed.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
   const handleSubmit = async event => {
     event.preventDefault()
     if (loading || otpStep) return
@@ -100,7 +123,7 @@ function Login() {
     const loginData = {
       password: formData.password,
       role,
-      ...(role === 'patient' ? { phone: formData.phone } : { email: formData.email })
+      identifier: role === 'patient' ? formData.phone : formData.email
     }
 
     try {
@@ -116,17 +139,15 @@ function Login() {
         throw new Error(data.message || data.error || 'Login failed. Please try again.')
       }
 
-      if (OTP_ROLES.includes(role) && data.requiresOtp === true) {
+      if (data.requiresOtp === true) {
         if (data.challengeId == null) {
           throw new Error('The server did not provide an OTP challenge. Please contact the administrator.')
         }
         setChallengeId(data.challengeId)
         setOtp('')
+        setOtpMessage(data.message || 'Enter the verification code sent to your contact.')
         setOtpStep(true)
         setError('')
-        // Demo mode: the server returns the code in the response so
-        // visitors can sign in without a paid SMS service.
-        setNotice(data.demoOtp ? data.message : '')
         return
       }
       finishLogin(data)
@@ -147,7 +168,7 @@ function Login() {
     setError('')
     setLoading(true)
     try {
-      const response = await fetch(`${API_URL}/staff-otp/verify`, {
+      const response = await fetch(`${API_URL}/verify-otp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ challengeId, code: otp })
@@ -266,6 +287,7 @@ function Login() {
     setOtpStep(false)
     setChallengeId(null)
     setOtp('')
+    setOtpMessage('')
     setError('')
     setNotice('')
   }
@@ -327,7 +349,7 @@ function Login() {
               {isRecovering ? (recoveryMode === 'request' ? 'Forgot Password?' : 'Reset Your Password') : otpStep ? 'Verify Your Identity' : 'Welcome Back'}
             </h2>
             <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.6, margin: 0 }}>
-              {isRecovering ? (recoveryMode === 'request' ? 'Enter the phone number linked to your patient account to request a reset code.' : 'Enter the six-digit code sent to your phone and choose a new password.') : otpStep ? 'Enter the six-digit verification code for your staff account.' : 'Select your account type and sign in to continue.'}
+              {isRecovering ? (recoveryMode === 'request' ? 'Enter the phone number linked to your patient account to request a reset code.' : 'Enter the six-digit code sent to your phone and choose a new password.') : otpStep ? 'Enter the six-digit code sent after your password was accepted.' : 'Select your account type and sign in to continue.'}
             </p>
           </div>
 
@@ -425,9 +447,9 @@ function Login() {
           {otpStep && !isRecovering && (
             <form onSubmit={handleVerifyOtp}>
               <div style={{ marginBottom: 20 }}>
-                <label htmlFor="staff-login-otp" style={styles.label}>Six-Digit Verification Code</label>
-                <input id="staff-login-otp" name="otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} placeholder="Enter 6-digit OTP" value={otp} onChange={event => { setOtp(event.target.value.replace(/\D/g, '').slice(0, 6)); setError('') }} style={{ ...styles.input, textAlign: 'center', fontSize: 24, fontWeight: 800, letterSpacing: 8 }} required autoFocus />
-                <p style={{ color: 'var(--text-muted)', fontSize: 12, lineHeight: 1.6, marginTop: 10 }}>Follow the existing OTP instructions provided by your MediRescue backend.</p>
+                <label htmlFor="login-otp" style={styles.label}>Six-Digit Verification Code</label>
+                <input id="login-otp" name="otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} placeholder="Enter 6-digit code" value={otp} onChange={event => { setOtp(event.target.value.replace(/\D/g, '').slice(0, 6)); setError('') }} style={{ ...styles.input, textAlign: 'center', fontSize: 24, fontWeight: 800, letterSpacing: 8 }} required autoFocus />
+                <p style={{ color: 'var(--text-muted)', fontSize: 12, lineHeight: 1.6, marginTop: 10 }}>{otpMessage} The code expires in 10 minutes.</p>
               </div>
               <button type="submit" disabled={loading || otp.length !== 6} style={{ ...styles.submit, opacity: loading || otp.length !== 6 ? 0.65 : 1 }}>
                 {loading ? 'Verifying...' : 'Verify OTP & Sign In →'}
@@ -440,8 +462,8 @@ function Login() {
             <form onSubmit={handleSubmit}>
               {role === 'patient' ? (
                 <div style={{ marginBottom: 20 }}>
-                  <label htmlFor="login-phone" style={styles.label}>Phone Number</label>
-                  <input id="login-phone" name="phone" type="tel" autoComplete="tel" placeholder="e.g. 0712345678" value={formData.phone} onChange={handleChange} style={styles.input} required />
+                    <label htmlFor="login-phone" style={styles.label}>Phone Number or Email Address</label>
+                    <input id="login-phone" name="phone" type="text" autoComplete="username" placeholder="0712345678 or you@example.com" value={formData.phone} onChange={handleChange} style={styles.input} required />
                 </div>
               ) : (
                 <div style={{ marginBottom: 20 }}>
@@ -470,6 +492,23 @@ function Login() {
                 {loading ? 'Signing in...' : `Sign In as ${selectedRole.label} →`}
               </button>
             </form>
+          )}
+
+          {!otpStep && !isRecovering && (
+            <div style={{ marginTop: 18 }}>
+              {import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID ? (
+                <GoogleSignInButton
+                  clientId={import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID}
+                  onCredential={handleGoogleCredential}
+                  onError={setError}
+                  disabled={loading}
+                />
+              ) : (
+                <p style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: 12 }}>
+                  Google sign-in will appear after VITE_GOOGLE_WEB_CLIENT_ID is configured.
+                </p>
+              )}
+            </div>
           )}
 
           {!otpStep && !isRecovering && role === 'patient' && (

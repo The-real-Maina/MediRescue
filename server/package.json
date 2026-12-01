@@ -5,8 +5,9 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "nodemon index.js"
+    "test": "node --test",
+    "dev": "nodemon index.js",
+    "migrate:flexible-auth": "node scripts/migrate-flexible-auth.js"
   },
   "keywords": [],
   "author": "",
@@ -23,6 +24,7 @@
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "google-auth-library": "^11.3.4",
     "jsonwebtoken": "^9.0.3",
     "mysql2": "^3.24.2"
   },

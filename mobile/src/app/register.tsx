@@ -16,21 +16,37 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
 import { API_BASE_URL } from '@/constants/api';
+import GoogleSignInButton from '@/components/GoogleSignInButton';
+import { authStorage } from '@/services/authStorage';
+import { useAuth } from '@/services/AuthContext';
 
 interface ApiResponse {
   message?: string;
   error?: string;
+  token?: string;
+  challengeId?: number;
+  channel?: 'email' | 'sms';
+  user?: {
+    id: number;
+    name: string;
+    role: string;
+    hospital_id: number | null;
+  };
 }
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const { refreshSession } = useAuth();
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [confirmPasswordVisible, setConfirmPasswordVisible] = useState(false);
   const [code, setCode] = useState('');
+  const [challengeId, setChallengeId] = useState<number | null>(null);
+  const [otpChannel, setOtpChannel] = useState<'email' | 'sms'>('email');
   const [otpRequested, setOtpRequested] = useState(false);
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
@@ -38,20 +54,29 @@ export default function RegisterScreen() {
   const requestOtp = async () => {
     const cleanName = name.trim();
     const cleanPhone = phone.trim();
+    const cleanEmail = email.trim();
 
-    if (!cleanName || !cleanPhone || !password || !confirmPassword) {
-      Alert.alert('Missing information', 'Complete all fields to continue.');
-      return;
-    }
-    if (!/^\+?[0-9]{9,15}$/.test(cleanPhone)) {
+    if (!cleanName || (!cleanEmail && !cleanPhone) || !password || !confirmPassword) {
       Alert.alert(
-        'Invalid phone number',
-        'Enter a valid phone number, including the country code if necessary.',
+        'Missing information',
+        'Enter your name, a phone number or email address, and a password.',
       );
       return;
     }
-    if (password.length < 6) {
-      Alert.alert('Password too short', 'Use at least 6 characters.');
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      Alert.alert('Invalid email', 'Enter a valid email address.');
+      return;
+    }
+    const phoneDigits = cleanPhone.replace(/[\s()-]/g, '');
+    if (cleanPhone && !/^(?:\+?254|0)[17]\d{8}$/.test(phoneDigits)) {
+      Alert.alert(
+        'Invalid phone number',
+        'Enter a valid Kenyan number, such as 0712345678.',
+      );
+      return;
+    }
+    if (password.length < 8 || password.length > 72) {
+      Alert.alert('Invalid password', 'Use 8 to 72 characters.');
       return;
     }
     if (password !== confirmPassword) {
@@ -62,7 +87,7 @@ export default function RegisterScreen() {
     setLoading(true);
     setNotice('');
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/register/request-otp`, {
+      const response = await fetch(`${API_BASE_URL}/auth/register/patient/request-otp`, {
         method: 'POST',
         headers: {
           Accept: 'application/json',
@@ -70,7 +95,8 @@ export default function RegisterScreen() {
         },
         body: JSON.stringify({
           name: cleanName,
-          phone: cleanPhone,
+          email: cleanEmail || undefined,
+          phone: cleanPhone || undefined,
           password,
           confirmPassword,
         }),
@@ -80,8 +106,13 @@ export default function RegisterScreen() {
         throw new Error(data.error || 'Could not request a verification code.');
       }
 
+      if (!data.challengeId) {
+        throw new Error('The server did not return a registration challenge.');
+      }
       setOtpRequested(true);
-      setNotice(data.message || 'Check your SMS for the verification code.');
+      setChallengeId(data.challengeId);
+      setOtpChannel(data.channel || (cleanEmail ? 'email' : 'sms'));
+      setNotice(data.message || 'Check your email or SMS for the verification code.');
     } catch (error) {
       Alert.alert(
         'Could not start registration',
@@ -98,33 +129,68 @@ export default function RegisterScreen() {
       Alert.alert('Invalid code', 'Enter the six-digit verification code.');
       return;
     }
+    if (!challengeId) {
+      Alert.alert('Registration expired', 'Request a new verification code.');
+      return;
+    }
 
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/register/verify-otp`, {
+      const response = await fetch(`${API_BASE_URL}/auth/register/patient/verify-otp`, {
         method: 'POST',
         headers: {
           Accept: 'application/json',
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ phone: phone.trim(), code: cleanCode }),
+        body: JSON.stringify({ challengeId, code: cleanCode }),
       });
       const data = (await response.json()) as ApiResponse;
       if (!response.ok) {
-        throw new Error(data.error || 'Phone verification failed.');
+        throw new Error(data.error || 'Contact verification failed.');
       }
 
       router.replace({
         pathname: '/login',
         params: {
           role: 'patient',
-          phone: phone.trim(),
+          phone: email.trim() || phone.trim(),
           registered: '1',
         },
       });
     } catch (error) {
       Alert.alert(
-        'Could not verify phone',
+        'Could not verify contact',
+        error instanceof Error ? error.message : 'Please try again.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleIdToken = async (idToken: string) => {
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/google`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ idToken, role: 'patient' }),
+      });
+      const data = (await response.json()) as ApiResponse;
+      if (!response.ok) {
+        throw new Error(data.error || 'Google sign-in failed.');
+      }
+      if (!data.token || !data.user) {
+        throw new Error('The server returned an incomplete Google session.');
+      }
+      await authStorage.saveSession(data.token, data.user);
+      await refreshSession();
+      router.replace('/patient-dashboard');
+    } catch (error) {
+      Alert.alert(
+        'Google sign-in unsuccessful',
         error instanceof Error ? error.message : 'Please try again.',
       );
     } finally {
@@ -141,7 +207,7 @@ export default function RegisterScreen() {
       secure?: boolean;
       visible?: boolean;
       onToggleVisibility?: () => void;
-      keyboardType?: 'default' | 'phone-pad';
+      keyboardType?: 'default' | 'phone-pad' | 'email-address';
       editable?: boolean;
     },
   ) => (
@@ -220,11 +286,11 @@ export default function RegisterScreen() {
 
           <View style={styles.hero}>
             <Text style={styles.title}>
-              {otpRequested ? 'Verify your phone.' : 'Create your account.'}
+              {otpRequested ? 'Verify your contact.' : 'Create your account.'}
             </Text>
             <Text style={styles.description}>
               {otpRequested
-                ? `Enter the six-digit code sent to ${phone.trim()}.`
+                ? `Enter the six-digit code sent to ${otpChannel === 'email' ? email.trim() : phone.trim()}.`
                 : 'Register as a patient to request help and manage your emergency care.'}
             </Text>
           </View>
@@ -234,12 +300,16 @@ export default function RegisterScreen() {
               {renderField('FULL NAME', name, setName, {
                 placeholder: 'Your full name',
               })}
-              {renderField('PHONE NUMBER', phone, setPhone, {
-                placeholder: '+254 7XX XXX XXX',
+              {renderField('EMAIL ADDRESS (OPTIONAL)', email, setEmail, {
+                placeholder: 'you@example.com',
+                keyboardType: 'email-address',
+              })}
+              {renderField('PHONE NUMBER (OPTIONAL)', phone, setPhone, {
+                placeholder: 'Optional: +254 7XX XXX XXX',
                 keyboardType: 'phone-pad',
               })}
               {renderField('PASSWORD', password, setPassword, {
-                placeholder: 'At least 6 characters',
+                placeholder: '8 to 72 characters',
                 secure: true,
                 visible: passwordVisible,
                 onToggleVisibility: () =>
@@ -298,6 +368,13 @@ export default function RegisterScreen() {
                 Already have an account? <Text style={styles.loginHighlight}>Sign in</Text>
               </Text>
             </Pressable>
+          )}
+          {!otpRequested && (
+            <GoogleSignInButton
+              onIdToken={handleGoogleIdToken}
+              onError={(message) => Alert.alert('Google sign-in failed', message)}
+              disabled={loading}
+            />
           )}
         </ScrollView>
       </KeyboardAvoidingView>
