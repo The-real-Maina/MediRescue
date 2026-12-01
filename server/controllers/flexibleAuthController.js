@@ -510,16 +510,19 @@ exports.verifyOtp = async (req, res) => {
 
 exports.requestPatientRegistrationOtp = async (req, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
-  const email = req.body?.email ? normalizeEmail(req.body.email) : null;
-  const phone = req.body?.phone
-    ? normalizeKenyanPhone(req.body.phone)
-    : null;
+  const hasEmail = typeof req.body?.email === 'string' && req.body.email.trim() !== '';
+  const hasPhone = typeof req.body?.phone === 'string' && req.body.phone.trim() !== '';
+  const email = hasEmail ? normalizeEmail(req.body.email) : null;
+  const phone = hasPhone ? normalizeKenyanPhone(req.body.phone) : null;
   const password = req.body?.password;
 
-  if (!name || name.length > 191 || (!email && !phone)) {
+  if (hasEmail === hasPhone) {
     return res.status(400).json({
-      error: 'Enter your name and at least one valid email address or phone number.',
+      error: 'Choose exactly one sign-up method: email or phone.',
     });
+  }
+  if (!name || name.length > 191) {
+    return res.status(400).json({ error: 'Enter your full name.' });
   }
   if (req.body?.email && !email) {
     return res.status(400).json({ error: 'Enter a valid email address.' });

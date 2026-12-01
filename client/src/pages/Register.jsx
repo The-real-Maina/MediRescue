@@ -101,6 +101,7 @@ function Register() {
   const navigate = useNavigate()
 
   const [form, setForm] = useState(initialForm)
+  const [contactMethod, setContactMethod] = useState('')
   const [otp, setOtp] = useState('')
   const [otpStep, setOtpStep] = useState(false)
   const [challengeId, setChallengeId] = useState(null)
@@ -116,6 +117,15 @@ function Register() {
     setForm((current) => ({
       ...current,
       [name]: value
+    }))
+  }
+
+  const chooseContactMethod = (method) => {
+    setContactMethod(method)
+    setForm((current) => ({
+      ...current,
+      email: method === 'email' ? current.email : '',
+      phone: method === 'phone' ? current.phone : ''
     }))
   }
 
@@ -137,13 +147,27 @@ function Register() {
       return
     }
 
-    if (!form.name.trim() || (!form.phone.trim() && !form.email.trim())) {
-      setError('Enter your full name and at least an email address or phone number.')
+    if (!contactMethod) {
+      setError('Choose whether to register with email or phone.')
       return
     }
 
-    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+    const email = contactMethod === 'email' ? form.email.trim() : ''
+    const phone = contactMethod === 'phone' ? form.phone.trim() : ''
+
+    if (!form.name.trim() || (!email && !phone)) {
+      setError('Enter your full name and the selected contact method.')
+      return
+    }
+
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setError('Enter a valid email address.')
+      return
+    }
+
+    const normalizedPhone = phone.replace(/[\s()-]/g, '')
+    if (phone && !/^(?:\+?254|0)[17]\d{8}$/.test(normalizedPhone)) {
+      setError('Enter a valid Kenyan number, such as 0712345678.')
       return
     }
 
@@ -157,8 +181,8 @@ function Register() {
         },
         body: JSON.stringify({
           name: form.name.trim(),
-          email: form.email.trim() || undefined,
-          phone: form.phone.trim() || undefined,
+          email: email || undefined,
+          phone: phone || undefined,
           password: form.password,
           confirmPassword: form.confirmPassword
         })
@@ -171,7 +195,7 @@ function Register() {
       }
 
       setChallengeId(data.challengeId)
-      setOtpChannel(data.channel || (form.email.trim() ? 'email' : 'sms'))
+      setOtpChannel(data.channel || (contactMethod === 'email' ? 'email' : 'sms'))
       setOtpStep(true)
       setMessage(
         data.message ||
@@ -224,7 +248,7 @@ function Register() {
         }
       })
     } catch (err) {
-      setError(err.message || 'Unable to verify your phone number.')
+      setError(err.message || 'Unable to verify your contact.')
     } finally {
       setLoading(false)
     }
@@ -383,7 +407,7 @@ function Register() {
             >
               {otpStep
                 ? `Enter the six-digit code sent by ${otpChannel === 'email' ? 'email' : 'SMS'}. Your account will be created after successful verification.`
-                : 'Register with an email address, phone number, or both. You can add a phone number later if you sign up with Google.'}
+                : 'Choose one sign-up method. We will send a verification code to the email address or phone number you provide.'}
             </p>
           </div>
         </header>
@@ -449,19 +473,57 @@ function Register() {
                   autoComplete: 'name'
                 })}
 
-                {renderInput('Email Address (optional)', 'email', {
-                  type: 'email',
-                  placeholder: 'you@example.com',
-                  autoComplete: 'email',
-                  required: false
-                })}
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <span id="register-contact-method-label" style={styles.label}>
+                    Sign-up method *
+                  </span>
+                  <div
+                    role="group"
+                    aria-labelledby="register-contact-method-label"
+                    style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}
+                  >
+                    {[
+                      ['email', 'Use email'],
+                      ['phone', 'Use phone']
+                    ].map(([method, label]) => {
+                      const selected = contactMethod === method
+                      return (
+                        <button
+                          key={method}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => chooseContactMethod(method)}
+                          disabled={loading}
+                          style={{
+                            ...styles.submit,
+                            minWidth: 140,
+                            padding: '12px 18px',
+                            background: selected ? 'var(--primary)' : 'var(--surface-alt)',
+                            color: selected ? 'var(--text-on-primary)' : 'var(--text)',
+                            border: `1px solid ${selected ? 'var(--primary)' : 'var(--input-border)'}`,
+                            cursor: loading ? 'not-allowed' : 'pointer'
+                          }}
+                        >
+                          {label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
 
-                {renderInput('Phone Number (optional)', 'phone', {
-                  type: 'tel',
-                  placeholder: 'e.g. 0712345678',
-                  autoComplete: 'tel',
-                  required: false
-                })}
+                {contactMethod === 'email' &&
+                  renderInput('Email Address *', 'email', {
+                    type: 'email',
+                    placeholder: 'you@example.com',
+                    autoComplete: 'email'
+                  })}
+
+                {contactMethod === 'phone' &&
+                  renderInput('Phone Number *', 'phone', {
+                    type: 'tel',
+                    placeholder: 'e.g. 0712345678',
+                    autoComplete: 'tel'
+                  })}
               </div>
 
               <section style={styles.section}>

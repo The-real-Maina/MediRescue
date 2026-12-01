@@ -40,6 +40,7 @@ export default function RegisterScreen() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [contactMethod, setContactMethod] = useState<'email' | 'phone' | null>(null);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
@@ -53,13 +54,20 @@ export default function RegisterScreen() {
 
   const requestOtp = async () => {
     const cleanName = name.trim();
-    const cleanPhone = phone.trim();
-    const cleanEmail = email.trim();
+    const cleanPhone = contactMethod === 'phone' ? phone.trim() : '';
+    const cleanEmail = contactMethod === 'email' ? email.trim() : '';
 
+    if (!contactMethod) {
+      Alert.alert(
+        'Choose a sign-up method',
+        'Select whether to register with email or phone.',
+      );
+      return;
+    }
     if (!cleanName || (!cleanEmail && !cleanPhone) || !password || !confirmPassword) {
       Alert.alert(
         'Missing information',
-        'Enter your name, a phone number or email address, and a password.',
+        'Enter your name, the selected contact method, and a password.',
       );
       return;
     }
@@ -291,7 +299,7 @@ export default function RegisterScreen() {
             <Text style={styles.description}>
               {otpRequested
                 ? `Enter the six-digit code sent to ${otpChannel === 'email' ? email.trim() : phone.trim()}.`
-                : 'Register as a patient to request help and manage your emergency care.'}
+                : 'Choose one sign-up method. We will send a verification code to the email address or phone number you provide.'}
             </Text>
           </View>
 
@@ -300,14 +308,63 @@ export default function RegisterScreen() {
               {renderField('FULL NAME', name, setName, {
                 placeholder: 'Your full name',
               })}
-              {renderField('EMAIL ADDRESS (OPTIONAL)', email, setEmail, {
-                placeholder: 'you@example.com',
-                keyboardType: 'email-address',
-              })}
-              {renderField('PHONE NUMBER (OPTIONAL)', phone, setPhone, {
-                placeholder: 'Optional: +254 7XX XXX XXX',
-                keyboardType: 'phone-pad',
-              })}
+              <Text style={styles.label}>SIGN UP WITH *</Text>
+              <View style={styles.methodOptions}>
+                <Pressable
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: contactMethod === 'email' }}
+                  onPress={() => {
+                    setContactMethod('email');
+                    setPhone('');
+                  }}
+                  disabled={loading}
+                  style={[
+                    styles.methodButton,
+                    contactMethod === 'email' && styles.methodButtonSelected,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.methodButtonText,
+                      contactMethod === 'email' && styles.methodButtonTextSelected,
+                    ]}
+                  >
+                    Use email
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: contactMethod === 'phone' }}
+                  onPress={() => {
+                    setContactMethod('phone');
+                    setEmail('');
+                  }}
+                  disabled={loading}
+                  style={[
+                    styles.methodButton,
+                    contactMethod === 'phone' && styles.methodButtonSelected,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.methodButtonText,
+                      contactMethod === 'phone' && styles.methodButtonTextSelected,
+                    ]}
+                  >
+                    Use phone
+                  </Text>
+                </Pressable>
+              </View>
+              {contactMethod === 'email' &&
+                renderField('EMAIL ADDRESS *', email, setEmail, {
+                  placeholder: 'you@example.com',
+                  keyboardType: 'email-address',
+                })}
+              {contactMethod === 'phone' &&
+                renderField('PHONE NUMBER *', phone, setPhone, {
+                  placeholder: '+254 7XX XXX XXX',
+                  keyboardType: 'phone-pad',
+                })}
               {renderField('PASSWORD', password, setPassword, {
                 placeholder: '8 to 72 characters',
                 secure: true,
@@ -415,6 +472,23 @@ const styles = StyleSheet.create({
   title: { color: '#FFFFFF', fontSize: 30, lineHeight: 38, fontWeight: '900' },
   description: { color: '#AAB9CB', fontSize: 13, lineHeight: 21, marginTop: 10 },
   form: { gap: 10 },
+  methodOptions: { flexDirection: 'row', gap: 12 },
+  methodButton: {
+    minHeight: 48,
+    flex: 1,
+    borderWidth: 1,
+    borderColor: '#354960',
+    borderRadius: 12,
+    backgroundColor: '#1B2B40',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  methodButtonSelected: {
+    backgroundColor: '#E63946',
+    borderColor: '#E63946',
+  },
+  methodButtonText: { color: '#B9C9D9', fontSize: 13, fontWeight: '700' },
+  methodButtonTextSelected: { color: '#FFFFFF' },
   label: {
     color: '#B9C9D9',
     fontSize: 10,
