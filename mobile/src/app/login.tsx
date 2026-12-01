@@ -16,40 +16,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { API_BASE_URL } from '@/constants/api';
-import { authStorage } from '@/services/authStorage';
-import { useAuth } from '@/services/AuthContext';
-import GoogleSignInButton from '@/components/GoogleSignInButton';
 
 type UserRole = 'patient' | 'driver';
 
 const REQUEST_TIMEOUT_MS = 25000;
-const STORAGE_TIMEOUT_MS = 10000;
-
-// Rejects if a step takes too long, naming the step so we can see where
-// the login stalls.
-function withTimeout<T>(promise: Promise<T>, ms: number, step: string) {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error(`Timed out while: ${step}`)),
-      ms,
-    );
-
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
-}
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { refreshSession } = useAuth();
   const params = useLocalSearchParams<{
     role?: string;
     phone?: string;
@@ -192,42 +165,6 @@ export default function LoginScreen() {
     }
   };
 
-  const handleGoogleIdToken = async (idToken: string) => {
-    setLoading(true);
-    try {
-      const response = await fetch(`${API_BASE_URL}/auth/google`, {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ idToken, role }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Google sign-in failed.');
-      }
-      if (!data.token || !data.user) {
-        throw new Error('The server returned an incomplete login response.');
-      }
-
-      await withTimeout(
-        authStorage.saveSession(data.token, data.user),
-        STORAGE_TIMEOUT_MS,
-        'saving your Google session',
-      );
-      await withTimeout(refreshSession(), STORAGE_TIMEOUT_MS, 'loading your session');
-      router.replace(role === 'patient' ? '/patient-dashboard' : '/driver-dashboard');
-    } catch (error) {
-      Alert.alert(
-        'Google sign-in unsuccessful',
-        error instanceof Error ? error.message : 'Please try again.',
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="light-content" />
@@ -359,11 +296,6 @@ export default function LoginScreen() {
                 </Pressable>
               </View>
             )}
-            <GoogleSignInButton
-              onIdToken={handleGoogleIdToken}
-              onError={(message) => Alert.alert('Google sign-in failed', message)}
-              disabled={loading}
-            />
           </View>
 
           <View style={styles.footer}>

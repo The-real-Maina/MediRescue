@@ -1,7 +1,6 @@
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
-const { OAuth2Client } = require('google-auth-library');
 const pool = require('../config/db');
 const { sendOtpEmail } = require('../services/emailService');
 const { sendOtpSms } = require('../services/smsService');
@@ -403,7 +402,6 @@ exports.login = async (req, res) => {
     });
   }
 };
-
 exports.verifyOtp = async (req, res) => {
   const challengeId = Number(req.body?.challengeId);
   const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
@@ -761,121 +759,5 @@ exports.verifyPatientRegistrationOtp = async (req, res) => {
     });
   } finally {
     if (connection) connection.release();
-  }
-};
-
-exports.googleLogin = async (req, res) => {
-  const idToken = req.body?.idToken || req.body?.credential;
-  const requestedRole = req.body?.role || 'patient';
-  if (typeof idToken !== 'string' || !idToken) {
-    return res.status(400).json({ error: 'Google ID token is required.' });
-  }
-  if (!allowedRole(requestedRole)) {
-    return res.status(400).json({ error: 'Invalid account role.' });
-  }
-
-  const audiences = [
-    process.env.GOOGLE_WEB_CLIENT_ID,
-    process.env.GOOGLE_ANDROID_CLIENT_ID,
-    process.env.GOOGLE_IOS_CLIENT_ID,
-  ].filter(Boolean);
-  if (!audiences.length) {
-    return res.status(503).json({ error: 'Google sign-in is not configured.' });
-  }
-
-  let tokenVerified = false;
-  try {
-    const client = new OAuth2Client();
-    const ticket = await client.verifyIdToken({ idToken, audience: audiences });
-    tokenVerified = true;
-    const payload = ticket.getPayload();
-    const email = normalizeEmail(payload?.email);
-    const googleId = payload?.sub;
-    if (!email || !googleId || payload?.email_verified !== true) {
-      return res.status(401).json({ error: 'Google account email is not verified.' });
-    }
-
-    let user;
-    if (requestedRole === 'patient') {
-      const [googleMatches] = await pool.query(
-        'SELECT * FROM patient WHERE google_id = ? LIMIT 1',
-        [googleId],
-      );
-      user = googleMatches[0] || null;
-
-      if (!user) {
-        const [emailMatches] = await pool.query(
-          'SELECT * FROM patient WHERE LOWER(TRIM(email)) = ? LIMIT 1',
-          [email],
-        );
-        if (emailMatches.length) {
-          user = emailMatches[0];
-          if (user.google_id && user.google_id !== googleId) {
-            return res.status(409).json({
-              error: 'This patient account is already linked to another Google account.',
-            });
-          }
-          if (!user.email_verified_at) {
-            const isGoogleHosted = email.endsWith('@gmail.com') || Boolean(payload.hd);
-            if (!isGoogleHosted) {
-              return res.status(409).json({
-                error: 'Verify this email with your existing account before linking Google.',
-              });
-            }
-          }
-          await pool.query(
-            `UPDATE patient
-                SET google_id = ?, email_verified_at = COALESCE(email_verified_at, NOW())
-              WHERE id = ?`,
-            [googleId, user.id],
-          );
-          user.google_id = googleId;
-          user.email_verified_at = user.email_verified_at || new Date();
-        } else {
-          const [result] = await pool.query(
-            `INSERT INTO patient (name, email, google_id, email_verified_at)
-             VALUES (?, ?, ?, NOW())`,
-            [String(payload.name || email.split('@')[0]).slice(0, 191), email, googleId],
-          );
-          user = {
-            id: result.insertId,
-            name: String(payload.name || email.split('@')[0]).slice(0, 191),
-            email,
-            phone: null,
-            role: 'patient',
-          };
-        }
-      }
-    } else if (requestedRole === 'super_admin') {
-      const [rows] = await pool.query(
-        `SELECT * FROM admin
-          WHERE LOWER(TRIM(email)) = ? AND role = 'super_admin'
-          LIMIT 1`,
-        [email],
-      );
-      user = rows[0] || null;
-    } else {
-      const [rows] = await pool.query(
-        `SELECT * FROM staff
-          WHERE LOWER(TRIM(email)) = ? AND role = ? AND is_active = 1
-          LIMIT 1`,
-        [email, requestedRole],
-      );
-      user = rows[0] || null;
-    }
-
-    if (!user) {
-      return res.status(403).json({
-        error: 'No active account exists for this Google email and role.',
-      });
-    }
-    return res.status(200).json(signInResponse(user, requestedRole));
-  } catch (error) {
-    console.error('Google sign-in failed:', error);
-    return res.status(tokenVerified ? 500 : 401).json({
-      error: tokenVerified
-        ? 'Google sign-in could not be completed.'
-        : 'Google sign-in could not be verified.',
-    });
   }
 };

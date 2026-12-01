@@ -13,7 +13,6 @@ router.post('/register/verify-otp', authController.verifyRegistrationOtp);
 // Flexible login — password verification followed by a one-time code.
 router.post('/login', flexibleAuthController.login);
 router.post('/verify-otp', flexibleAuthController.verifyOtp);
-router.post('/google', flexibleAuthController.googleLogin);
 
 // Patient email/phone registration with contact verification.
 router.post(

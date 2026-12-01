@@ -16,9 +16,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
 import { API_BASE_URL } from '@/constants/api';
-import GoogleSignInButton from '@/components/GoogleSignInButton';
-import { authStorage } from '@/services/authStorage';
-import { useAuth } from '@/services/AuthContext';
 
 interface ApiResponse {
   message?: string;
@@ -36,7 +33,6 @@ interface ApiResponse {
 
 export default function RegisterScreen() {
   const router = useRouter();
-  const { refreshSession } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -168,37 +164,6 @@ export default function RegisterScreen() {
     } catch (error) {
       Alert.alert(
         'Could not verify contact',
-        error instanceof Error ? error.message : 'Please try again.',
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleGoogleIdToken = async (idToken: string) => {
-    setLoading(true);
-    try {
-      const response = await fetch(`${API_BASE_URL}/auth/google`, {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ idToken, role: 'patient' }),
-      });
-      const data = (await response.json()) as ApiResponse;
-      if (!response.ok) {
-        throw new Error(data.error || 'Google sign-in failed.');
-      }
-      if (!data.token || !data.user) {
-        throw new Error('The server returned an incomplete Google session.');
-      }
-      await authStorage.saveSession(data.token, data.user);
-      await refreshSession();
-      router.replace('/patient-dashboard');
-    } catch (error) {
-      Alert.alert(
-        'Google sign-in unsuccessful',
         error instanceof Error ? error.message : 'Please try again.',
       );
     } finally {
@@ -425,13 +390,6 @@ export default function RegisterScreen() {
                 Already have an account? <Text style={styles.loginHighlight}>Sign in</Text>
               </Text>
             </Pressable>
-          )}
-          {!otpRequested && (
-            <GoogleSignInButton
-              onIdToken={handleGoogleIdToken}
-              onError={(message) => Alert.alert('Google sign-in failed', message)}
-              disabled={loading}
-            />
           )}
         </ScrollView>
       </KeyboardAvoidingView>

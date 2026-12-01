@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import ThemeToggle from '../components/ThemeToggle'
-import GoogleSignInButton from '../components/GoogleSignInButton'
 import { API_URL as API_BASE_URL } from '../config'
 
 const API_URL = `${API_BASE_URL}/auth`
@@ -249,34 +248,6 @@ function Register() {
       })
     } catch (err) {
       setError(err.message || 'Unable to verify your contact.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleGoogleCredential = async credential => {
-    if (loading) return
-    setError('')
-    setLoading(true)
-    try {
-      const response = await fetch(`${API_URL}/google`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken: credential, role: 'patient' })
-      })
-      const data = await response.json()
-      if (!response.ok) {
-        throw new Error(data.error || 'Google sign-in failed.')
-      }
-      if (!data.token || !data.user) {
-        throw new Error('The server returned an incomplete Google session.')
-      }
-      localStorage.setItem('medirescue_last_activity', String(Date.now()))
-      localStorage.setItem('medirescue_token', data.token)
-      localStorage.setItem('medirescue_user', JSON.stringify(data.user))
-      navigate('/patient-dashboard', { replace: true })
-    } catch (err) {
-      setError(err.message || 'Google sign-in failed.')
     } finally {
       setLoading(false)
     }
@@ -734,23 +705,6 @@ function Register() {
                 </button>
               </div>
             </form>
-          )}
-
-          {!otpStep && (
-            <div style={{ marginTop: 18 }}>
-              {import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID ? (
-                <GoogleSignInButton
-                  clientId={import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID}
-                  onCredential={handleGoogleCredential}
-                  onError={setError}
-                  disabled={loading}
-                />
-              ) : (
-                <p style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: 12 }}>
-                  Google sign-up will appear after VITE_GOOGLE_WEB_CLIENT_ID is configured.
-                </p>
-              )}
-            </div>
           )}
 
           <div style={{ textAlign: 'center', marginTop: 30 }}>

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, Link, useLocation } from 'react-router-dom'
 import ThemeToggle from '../components/ThemeToggle'
-import GoogleSignInButton from '../components/GoogleSignInButton'
 import { API_URL as API_BASE_URL } from '../config'
 
 const API_URL = `${API_BASE_URL}/auth`
@@ -88,29 +87,6 @@ function Login() {
     localStorage.setItem('medirescue_token', data.token)
     localStorage.setItem('medirescue_user', JSON.stringify(data.user))
     navigate(destination, { replace: true })
-  }
-
-  const handleGoogleCredential = async credential => {
-    if (loading) return
-    setError('')
-    setNotice('')
-    setLoading(true)
-    try {
-      const response = await fetch(`${API_URL}/google`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken: credential, role })
-      })
-      const data = await response.json()
-      if (!response.ok) {
-        throw new Error(data.error || 'Google sign-in failed.')
-      }
-      finishLogin(data)
-    } catch (err) {
-      setError(err.message || 'Google sign-in failed.')
-    } finally {
-      setLoading(false)
-    }
   }
 
   const handleSubmit = async event => {
@@ -492,23 +468,6 @@ function Login() {
                 {loading ? 'Signing in...' : `Sign In as ${selectedRole.label} →`}
               </button>
             </form>
-          )}
-
-          {!otpStep && !isRecovering && (
-            <div style={{ marginTop: 18 }}>
-              {import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID ? (
-                <GoogleSignInButton
-                  clientId={import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID}
-                  onCredential={handleGoogleCredential}
-                  onError={setError}
-                  disabled={loading}
-                />
-              ) : (
-                <p style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: 12 }}>
-                  Google sign-in will appear after VITE_GOOGLE_WEB_CLIENT_ID is configured.
-                </p>
-              )}
-            </div>
           )}
 
           {!otpStep && !isRecovering && role === 'patient' && (

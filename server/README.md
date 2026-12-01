@@ -68,9 +68,7 @@ the browser.
 
 The patient and staff login flow now sends a six-digit one-time code after a
 valid password. The API issues a JWT only after `POST /api/auth/verify-otp`.
-Patient registration accepts an email address, a phone number, or both. Google
-sign-in is patient-facing and can only sign in to already-provisioned staff
-and admin accounts.
+Patient registration requires choosing exactly one method: email or phone.
 
 ### Configure the server
 
@@ -80,17 +78,11 @@ Set these variables in the server's environment (Render for production):
 RESEND_API_KEY=re_...
 EMAIL_FROM=MediRescue <login@your-verified-domain.example>
 OTP_HASH_SECRET=use-a-random-secret-at-least-32-characters-long
-GOOGLE_WEB_CLIENT_ID=...
-GOOGLE_ANDROID_CLIENT_ID=...
-GOOGLE_IOS_CLIENT_ID=...
 ```
 
 `EMAIL_FROM` must use a sender domain verified with Resend; a personal Gmail
 address cannot be used as the sender. Keep the Resend key, OTP hash secret,
-SMS credentials, and existing `JWT_SECRET` server-side. Google OAuth client
-IDs are public identifiers and are also configured in the website and mobile
-builds. Create web, Android, and iOS clients in Google Cloud; use the app
-identifiers from `mobile/app.json` and the signing SHA-1 for Android.
+SMS credentials, and existing `JWT_SECRET` server-side.
 
 For inbox placement, publish the SPF and DKIM records Resend provides and a
 DMARC policy for the sender domain. Use the same verified domain in `EMAIL_FROM`.
@@ -124,21 +116,15 @@ idempotent; do not run it automatically at every server startup.
 
 ### Client configuration
 
-For the Vite website, set `VITE_API_URL=https://medirescue.onrender.com/api`
-and `VITE_GOOGLE_WEB_CLIENT_ID` in the Vercel project environment. The website
-also falls back to this production API URL when `VITE_API_URL` is unset or
-incorrectly points at localhost. Register `http://localhost:5173` plus the
-production Vercel origin as authorized Google JavaScript origins. In `mobile/.env`, set
-`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`,
-`EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`, and
-`EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`. Rebuild the Expo development build after
-adding native OAuth configuration; Google sign-in is not supported in Expo Go.
-Set the API's `CLIENT_ORIGIN` to the deployed Vercel origin as well.
+For the Vite website, set
+`VITE_API_URL=https://medirescue.onrender.com/api` in the Vercel project
+environment. The website also falls back to this production API URL when
+`VITE_API_URL` is unset or incorrectly points at localhost. Set the API's
+`CLIENT_ORIGIN` to the deployed Vercel origin as well.
 
 The API uses Resend's HTTPS API, so it does not depend on outbound SMTP ports.
 Email OTPs expire in 10 minutes, are HMAC-hashed in the database, allow five
 incorrect attempts, and enforce a 60-second resend cooldown and three-request
-limit per ten minutes. Phone-only patients receive the code by SMS. Google or
-email-only patients are prompted for a call-back phone before an ambulance
-request; that phone is saved to their patient profile without requiring SMS
-verification.
+limit per ten minutes. Phone signup/login codes are sent by SMS. Email-only
+patients are prompted for a call-back phone before an ambulance request; that
+phone is saved to their patient profile without requiring SMS verification.
